@@ -1,10 +1,8 @@
-
-
 #[derive(Debug)]
 pub struct Card {
     pub name: String,
-    pub id: String,
     pub set_code: String,
+    pub id: u16, // number
     pub data: CardData,
 }
 
@@ -18,22 +16,20 @@ impl Card {
 pub enum CardData {
     Pokemon(Pokemon),
     Energy(Energy),
-    Trainer(Trainer)
+    Trainer(Trainer),
 }
 
 #[derive(Debug)]
 pub enum Energy {
-    Basic(PokemonType),
-    Special(SpecialEnergy)
+    Basic(EnergyType),
+    Special(SpecialEnergy),
 }
 
 #[derive(Debug)]
-pub struct SpecialEnergy {
-
-}
+pub struct SpecialEnergy {}
 
 #[derive(Debug)]
-pub enum PokemonType {
+pub enum EnergyType {
     Grass,
     Fire,
     Water,
@@ -55,14 +51,24 @@ pub enum PokemonStage {
 }
 
 #[derive(Debug)]
+pub enum PokemonAttribute {
+    #[allow(non_camel_case_types)]
+    ex, // Different from EX uppercase
+    Future,
+    Ancient,
+    Tera,
+}
+
+#[derive(Debug)]
 pub struct Pokemon {
-    r#type: PokemonType, // No standard cards are dual type
-    base_hp: u16, // max base hp on a card is 340
-    evolves_from: Option<String>, // Card can only evolve from a card whose name exactly matches this string
-    weakness: Option<PokemonType>, // SV cards are all x2 weakness
-    resistance: Option<PokemonType>, // SV cards are all -30 resistance
-    retreat_cost: u8, // All SV cards have colorless retreat cost
-    stage: PokemonStage
+    pub r#type: EnergyType,             // No standard cards are dual type
+    pub base_hp: u16,                   // max base hp on a card is 340
+    pub evolves_from: Option<String>, // Card can only evolve from a card whose name exactly matches this string
+    pub weakness: Option<EnergyType>, // SV cards are all x2 weakness
+    pub resistance: Option<EnergyType>, // SV cards are all -30 resistance
+    pub retreat_cost: u8,             // All SV cards have colorless retreat cost
+    pub stage: PokemonStage,
+    pub attributes: Vec<PokemonAttribute>,
 }
 
 #[derive(Debug)]
@@ -70,11 +76,11 @@ pub enum TrainerType {
     Item,
     Tool,
     Supporter,
-    Stadium
+    Stadium,
 }
 
 #[derive(Debug)]
 pub struct Trainer {
     r#type: TrainerType,
-    is_acespec: bool
+    is_acespec: bool,
 }
