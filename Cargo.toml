@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/professor-core", "crates/professor-data"]
+members = ["crates/professor-core", "crates/professor-data", "crates/professor-parser"]
 
 [profile.dev]
 debug = 0
@@ -9,3 +9,8 @@ debug = 0
 lto = true
 codegen-units = 1
 panic = "abort"
+
+[workspace.dependencies]
+thiserror = "2"
+#serde = { version = "1.0"}
+serde_json = { version = "1.0"}
