@@ -1,7 +1,12 @@
+#[cfg(feature = "sync")]
+pub type SharedString = std::sync::Arc<String>;
+#[cfg(not(feature = "sync"))]
+pub type SharedString = std::rc::Rc<String>;
+
 #[derive(Debug)]
 pub struct Card {
-    pub name: String,
-    pub set_code: String,
+    pub name: SharedString,
+    pub set_code: SharedString,
     pub id: u16, // number
     pub data: CardData,
 }
@@ -61,12 +66,12 @@ pub enum PokemonAttribute {
 
 #[derive(Debug)]
 pub struct Pokemon {
-    pub r#type: EnergyType,             // No standard cards are dual type
-    pub base_hp: u16,                   // max base hp on a card is 340
-    pub evolves_from: Option<String>, // Card can only evolve from a card whose name exactly matches this string
-    pub weakness: Option<EnergyType>, // SV cards are all x2 weakness
-    pub resistance: Option<EnergyType>, // SV cards are all -30 resistance
-    pub retreat_cost: u8,             // All SV cards have colorless retreat cost
+    pub r#type: EnergyType,                 // No standard cards are dual type
+    pub base_hp: u16,                       // max base hp on a card is 340
+    pub evolves_from: Option<SharedString>, // Card can only evolve from a card whose name exactly matches this string
+    pub weakness: Option<EnergyType>,       // SV cards are all x2 weakness
+    pub resistance: Option<EnergyType>,     // SV cards are all -30 resistance
+    pub retreat_cost: u8,                   // All SV cards have colorless retreat cost
     pub stage: PokemonStage,
     pub attributes: Vec<PokemonAttribute>, // Optimize this later
 }

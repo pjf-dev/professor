@@ -30,12 +30,16 @@ version = "0.1.0"
 [[package]]
 name = "professor-data"
 version = "0.1.0"
+dependencies = [
+ "professor-core",
+]
 
 [[package]]
 name = "professor-parser"
 version = "0.1.0"
 dependencies = [
  "professor-core",
+ "professor-data",
  "serde_json",
  "thiserror",
 ]

@@ -4,10 +4,12 @@
 // }
 
 use professor_core::card::{
-    Card, CardData, Energy, EnergyType, Pokemon, PokemonAttribute, PokemonStage, SpecialEnergy,
-    Trainer, TrainerAttribute, TrainerType,
+    Card, CardData, Energy, EnergyType, Pokemon, PokemonAttribute, PokemonStage, SharedString,
+    SpecialEnergy, Trainer, TrainerAttribute, TrainerType,
 };
+use professor_data::CardDB;
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -24,24 +26,54 @@ pub enum ParseError {
 pub type ParseResult<T> = Result<T, ParseError>;
 
 pub struct ParseData {
-    pub cards: Vec<Card>,
+    pub cards: CardDB,
     pub errors: Vec<ParseError>,
 }
 
+struct SharedStrings {
+    map: HashMap<String, usize>,
+    strings: Vec<SharedString>,
+}
+impl SharedStrings {
+    fn new() -> Self {
+        Self {
+            map: HashMap::new(),
+            strings: Vec::new(),
+        }
+    }
+    fn get_or_insert(&mut self, s: String) -> SharedString {
+        let i = self.map.entry(s).or_insert_with_key(|key| {
+            self.strings.push(SharedString::from(key.clone()));
+            self.strings.len() - 1
+        });
+        SharedString::clone(&self.strings[*i])
+    }
+}
+
 pub fn parse(raw_cards: Value) -> ParseResult<ParseData> {
-    let mut data = ParseData {
-        cards: Vec::new(),
-        errors: Vec::new(),
-    };
-    raw_cards
+    let mut errors: Vec<ParseError> = Vec::new();
+    let mut shared_strings = SharedStrings::new();
+    let cards = raw_cards
         .as_array()
         .ok_or(ParseError::InvalidRawCards)?
         .iter()
-        .for_each(|card| match parse_card(card) {
-            Ok(card) => data.cards.push(card),
-            Err(err) => data.errors.push(err),
-        });
-    Ok(data)
+        .map_while(|card| {
+            parse_card(card, &mut shared_strings).map_or_else(
+                |err| {
+                    errors.push(err);
+                    None
+                },
+                |card| Some(card),
+            )
+        })
+        .collect::<Vec<Card>>();
+    Ok(ParseData {
+        cards: CardDB {
+            strings: shared_strings.strings,
+            cards,
+        },
+        errors,
+    })
 }
 
 fn get<'a>(map: &'a Map<String, Value>, key: &'static str) -> ParseResult<&'a Value> {
@@ -72,19 +104,21 @@ fn get_u16(map: &Map<String, Value>, key: &'static str) -> ParseResult<u16> {
     }
 }
 
-fn parse_card(card: &Value) -> ParseResult<Card> {
+fn parse_card(card: &Value, shared_strings: &mut SharedStrings) -> ParseResult<Card> {
     let card = card.as_object().ok_or(ParseError::InvalidCard)?;
     let set_code = get_str(card, "id")?
         .split_once('-')
         .ok_or(ParseError::InvalidCardData("id", "set code"))?
         .0
         .to_string();
+    let set_code = shared_strings.get_or_insert(set_code);
     let id: u16 = get_str(card, "number")?
         .parse()
         .or(Err(ParseError::InvalidCardData("number", "u16")))?;
     let name = get_str(card, "name")?.to_string();
+    let name = shared_strings.get_or_insert(name);
     let data: CardData = match get_str(card, "supertype")? {
-        "Pokémon" => CardData::Pokemon(parse_pokemon(card)?),
+        "Pokémon" => CardData::Pokemon(parse_pokemon(card, shared_strings)?),
         "Trainer" => CardData::Trainer(parse_trainer(card)?),
         "Energy" => CardData::Energy(parse_energy(card, &name)?),
         _ => {
@@ -102,7 +136,10 @@ fn parse_card(card: &Value) -> ParseResult<Card> {
     })
 }
 
-fn parse_pokemon(card: &Map<String, Value>) -> ParseResult<Pokemon> {
+fn parse_pokemon(
+    card: &Map<String, Value>,
+    shared_strings: &mut SharedStrings,
+) -> ParseResult<Pokemon> {
     let r#type = get_arr(card, "types")?
         .first()
         .and_then(|t| t.as_str())
@@ -116,7 +153,7 @@ fn parse_pokemon(card: &Map<String, Value>) -> ParseResult<Pokemon> {
                 .ok_or(ParseError::InvalidCardData("evolvesFrom", "string"))
         })
         .transpose()?
-        .map(|s| s.to_string());
+        .map(|s| shared_strings.get_or_insert(s.to_string()));
     let weakness = card
         .get("weakness")
         .and_then(|v| v.as_array())
