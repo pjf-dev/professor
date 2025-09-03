@@ -68,7 +68,7 @@ pub struct Pokemon {
     pub resistance: Option<EnergyType>, // SV cards are all -30 resistance
     pub retreat_cost: u8,             // All SV cards have colorless retreat cost
     pub stage: PokemonStage,
-    pub attributes: Vec<PokemonAttribute>,
+    pub attributes: Vec<PokemonAttribute>, // Optimize this later
 }
 
 #[derive(Debug)]
@@ -80,7 +80,14 @@ pub enum TrainerType {
 }
 
 #[derive(Debug)]
+pub enum TrainerAttribute {
+    Future,
+    Ancient,
+    Ace, // Ace Spec
+}
+
+#[derive(Debug)]
 pub struct Trainer {
-    r#type: TrainerType,
-    is_acespec: bool,
+    pub r#type: TrainerType,
+    pub attributes: Vec<TrainerAttribute>,
 }

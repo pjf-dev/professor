@@ -3,7 +3,10 @@
 //     use super::*;
 // }
 
-use professor_core::card::{Card, CardData, EnergyType, Pokemon, PokemonAttribute, PokemonStage};
+use professor_core::card::{
+    Card, CardData, Energy, EnergyType, Pokemon, PokemonAttribute, PokemonStage, SpecialEnergy,
+    Trainer, TrainerAttribute, TrainerType,
+};
 use serde_json::{Map, Value};
 use thiserror::Error;
 
@@ -21,8 +24,8 @@ pub enum ParseError {
 pub type ParseResult<T> = Result<T, ParseError>;
 
 pub struct ParseData {
-    cards: Vec<Card>,
-    errors: Vec<ParseError>,
+    pub cards: Vec<Card>,
+    pub errors: Vec<ParseError>,
 }
 
 pub fn parse(raw_cards: Value) -> ParseResult<ParseData> {
@@ -81,9 +84,9 @@ fn parse_card(card: &Value) -> ParseResult<Card> {
         .or(Err(ParseError::InvalidCardData("number", "u16")))?;
     let name = get_str(card, "name")?.to_string();
     let data: CardData = match get_str(card, "supertype")? {
-        "Pokémon" => parse_pokemon(card)?,
-        "Trainer" => parse_trainer(card)?,
-        "Energy" => parse_energy(card)?,
+        "Pokémon" => CardData::Pokemon(parse_pokemon(card)?),
+        "Trainer" => CardData::Trainer(parse_trainer(card)?),
+        "Energy" => CardData::Energy(parse_energy(card, &name)?),
         _ => {
             return Err(ParseError::InvalidCardData(
                 "supertype",
@@ -99,7 +102,7 @@ fn parse_card(card: &Value) -> ParseResult<Card> {
     })
 }
 
-fn parse_pokemon(card: &Map<String, Value>) -> ParseResult<CardData> {
+fn parse_pokemon(card: &Map<String, Value>) -> ParseResult<Pokemon> {
     let r#type = get_arr(card, "types")?
         .first()
         .and_then(|t| t.as_str())
@@ -155,7 +158,7 @@ fn parse_pokemon(card: &Map<String, Value>) -> ParseResult<CardData> {
         None => Vec::new(),
     };
 
-    Ok(CardData::Pokemon(Pokemon {
+    Ok(Pokemon {
         r#type,
         base_hp,
         evolves_from,
@@ -164,15 +167,48 @@ fn parse_pokemon(card: &Map<String, Value>) -> ParseResult<CardData> {
         retreat_cost,
         stage,
         attributes,
-    }))
+    })
 }
 
-fn parse_trainer(_card: &Map<String, Value>) -> ParseResult<CardData> {
-    todo!()
+fn parse_trainer(card: &Map<String, Value>) -> ParseResult<Trainer> {
+    let subtypes = get_arr(card, "subtypes")?;
+    let r#type = subtypes
+        .first()
+        .and_then(|v| v.as_str())
+        .and_then(|s| match s {
+            "Item" => Some(TrainerType::Item),
+            "Tool" => Some(TrainerType::Tool),
+            "Supporter" => Some(TrainerType::Supporter),
+            "Stadium" => Some(TrainerType::Stadium),
+            _ => None,
+        })
+        .ok_or(ParseError::InvalidCardData("subtypes", "TrainerType"))?;
+    let attributes = match subtypes.get(1..) {
+        Some(attrs) => parse_trainer_attrs(attrs)?,
+        None => Vec::new(),
+    };
+    Ok(Trainer { r#type, attributes })
 }
 
-fn parse_energy(_card: &Map<String, Value>) -> ParseResult<CardData> {
-    todo!()
+fn parse_energy(card: &Map<String, Value>, name: &String) -> ParseResult<Energy> {
+    let subtypes = get_arr(card, "subtypes")?;
+    let energy = subtypes
+        .first()
+        .and_then(|v| v.as_str())
+        .and_then(|s| match s {
+            "Basic" => Some(
+                name.split(' ')
+                    .nth(1)
+                    .and_then(|s| parse_energy_type(s))
+                    .map(|t| Energy::Basic(t))
+                    .ok_or(ParseError::InvalidCardData("name", "EnergyType")),
+            ),
+            "Special" => Some(Ok(Energy::Special(SpecialEnergy {}))),
+            _ => None,
+        })
+        .transpose()?
+        .ok_or(ParseError::InvalidCardData("subtypes", "Energy"))?;
+    Ok(energy)
 }
 
 fn parse_energy_type(type_str: &str) -> Option<EnergyType> {
@@ -205,6 +241,22 @@ fn parse_pokemon_attrs(attrs: &[Value]) -> ParseResult<Vec<PokemonAttribute>> {
                     _ => None,
                 })
                 .ok_or(ParseError::InvalidCardData("subtypes", "PokemonAttribute"))
+        })
+        .collect()
+}
+
+fn parse_trainer_attrs(attrs: &[Value]) -> ParseResult<Vec<TrainerAttribute>> {
+    attrs
+        .iter()
+        .map(|attr| {
+            attr.as_str()
+                .and_then(|s| match s {
+                    "Future" => Some(TrainerAttribute::Future),
+                    "Ancient" => Some(TrainerAttribute::Ancient),
+                    "Ace" => Some(TrainerAttribute::Ace),
+                    _ => None,
+                })
+                .ok_or(ParseError::InvalidCardData("subtypes", "TrainerAttribute"))
         })
         .collect()
 }
