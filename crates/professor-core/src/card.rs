@@ -1,39 +1,50 @@
-#[cfg(feature = "sync")]
-pub type SharedString = std::sync::Arc<String>;
-#[cfg(not(feature = "sync"))]
-pub type SharedString = std::rc::Rc<String>;
+use crate::interner::InternId;
 
 #[derive(Debug)]
+#[cfg_attr(
+    feature = "rkyv",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 pub struct Card {
-    pub name: SharedString,
-    pub set_code: SharedString,
+    pub name: InternId,
+    pub set_code: InternId,
     pub id: u16, // number
-    pub data: CardData,
+    pub data: InternId,
 }
 
-impl Card {
-    pub fn full_id(&self) -> String {
-        format!("{}-{}", self.set_code, self.id)
-    }
-}
-
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(
+    feature = "rkyv",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 pub enum CardData {
     Pokemon(Pokemon),
     Energy(Energy),
     Trainer(Trainer),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(
+    feature = "rkyv",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 pub enum Energy {
     Basic(EnergyType),
     Special(SpecialEnergy),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(
+    feature = "rkyv",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 pub struct SpecialEnergy {}
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(
+    feature = "rkyv",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 pub enum EnergyType {
     Grass,
     Fire,
@@ -48,14 +59,22 @@ pub enum EnergyType {
     // Fairy // Not legal in Standard
 }
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(
+    feature = "rkyv",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 pub enum PokemonStage {
     Basic,
     Stage1,
     Stage2,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(
+    feature = "rkyv",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 pub enum PokemonAttribute {
     #[allow(non_camel_case_types)]
     ex, // Different from EX uppercase
@@ -64,19 +83,27 @@ pub enum PokemonAttribute {
     Tera,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(
+    feature = "rkyv",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 pub struct Pokemon {
-    pub r#type: EnergyType,                 // No standard cards are dual type
-    pub base_hp: u16,                       // max base hp on a card is 340
-    pub evolves_from: Option<SharedString>, // Card can only evolve from a card whose name exactly matches this string
-    pub weakness: Option<EnergyType>,       // SV cards are all x2 weakness
-    pub resistance: Option<EnergyType>,     // SV cards are all -30 resistance
-    pub retreat_cost: u8,                   // All SV cards have colorless retreat cost
+    pub r#type: EnergyType,             // No standard cards are dual type
+    pub base_hp: u16,                   // max base hp on a card is 340
+    pub evolves_from: Option<InternId>, // Card can only evolve from a card whose name exactly matches this string
+    pub weakness: Option<EnergyType>,   // SV cards are all x2 weakness
+    pub resistance: Option<EnergyType>, // SV cards are all -30 resistance
+    pub retreat_cost: u8,               // All SV cards have colorless retreat cost
     pub stage: PokemonStage,
     pub attributes: Vec<PokemonAttribute>, // Optimize this later
 }
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(
+    feature = "rkyv",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 pub enum TrainerType {
     Item,
     Tool,
@@ -84,14 +111,22 @@ pub enum TrainerType {
     Stadium,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(
+    feature = "rkyv",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 pub enum TrainerAttribute {
     Future,
     Ancient,
     Ace, // Ace Spec
 }
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(
+    feature = "rkyv",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 pub struct Trainer {
     pub r#type: TrainerType,
     pub attributes: Vec<TrainerAttribute>,
