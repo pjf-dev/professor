@@ -16,6 +16,7 @@ model that can interact with the simulator and learn to play the Pokemon Trading
   - Convert JSON input into card structures provided by professor-core, including parsing rules, abilities,
     and other textual move data for later use by the game engine. 
   - Convert card sets to an efficient binary format for fast loading by the game engine.
+  - Provides a cli tool for converting card sets to the binary format.
 
 - **engine (professor-engine)**
   - The core game engine that runs the simulation using inputs provided by the library consumer.
