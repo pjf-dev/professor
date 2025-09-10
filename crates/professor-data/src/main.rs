@@ -1,6 +1,6 @@
 use clap::{Args, Parser, Subcommand};
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use thiserror::Error;
 
@@ -22,14 +22,18 @@ struct BuildArgs {
     input: PathBuf,
     #[arg(default_value = "cards.bin")]
     output: PathBuf,
+    #[arg(short, long)]
+    force: bool,
 }
 
 #[derive(Error, Debug)]
 enum CliError {
-    #[error("Error {0} while reading file {1}")]
+    #[error("Error {0} while reading / writing file {1}")]
     Io(#[source] std::io::Error, PathBuf),
     #[error("No valid json file(s) were found in/at {}", .0.display())]
     NoValidJson(PathBuf),
+    #[error(transparent)]
+    Serialization(#[from] rkyv::rancor::Error)
 }
 
 fn main() -> Result<(), CliError> {
@@ -115,7 +119,34 @@ fn main() -> Result<(), CliError> {
                     }
                 }
                 let cards = cards.cards;
-                // todo write cards to file
+                
+                let bytes = rkyv::to_bytes(&cards).map_err(CliError::Serialization)?;
+
+                // test outfile arg
+                let out_path = if args.output.is_dir() {
+                    args.output.join("cards.bin")
+                } else {
+                    args.output.clone()
+                };
+
+                if out_path.exists() {
+                    if args.force {
+                        std::fs::remove_file(&out_path).unwrap();
+                    } else {
+                        return Err(CliError::Io(
+                            std::io::Error::new(
+                                std::io::ErrorKind::AlreadyExists,
+                                "File already exists",
+                            ),
+                            out_path.clone(),
+                        ));
+                    }
+                }
+                let mut out_file = File::create(out_path.clone())
+                    .map_err(|err| CliError::Io(err, out_path.clone()))?;
+
+                out_file.write_all(&bytes)
+                    .map_err(|err| CliError::Io(err, out_path.clone()))?;
 
                 Ok(())
             } else {
