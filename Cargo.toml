@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/professor-core", "crates/professor-data", "crates/professor-parser"]
+members = ["crates/professor-core", "crates/professor-data"]
 
 [profile.dev]
 debug = 0
