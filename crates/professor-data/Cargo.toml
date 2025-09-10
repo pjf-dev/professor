@@ -3,7 +3,16 @@ name = "professor-data"
 version = "0.1.0"
 edition = "2024"
 
+[[bin]]
+name = "professor-data-cli"
+path = "src/main.rs"
+required-features = ["bin"]
+
 [dependencies]
 professor-core = { path = "../professor-core" }
 thiserror = { workspace = true }
 serde_json = { workspace = true }
+clap = { version = "4.5.47", features = ["derive"], optional = true }
+
+[features]
+bin = ["dep:clap"]

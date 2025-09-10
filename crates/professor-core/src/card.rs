@@ -49,10 +49,10 @@ pub enum EnergyType {
     Grass,
     Fire,
     Water,
-    Electric,
+    Lightning,
     Psychic,
     Fighting,
-    Dark,
+    Darkness,
     Metal,
     Colorless, // "Normal" type
     Dragon,
