@@ -25,15 +25,19 @@ pub struct ParseData {
     pub errors: Vec<ParseError>,
 }
 
-pub fn parse(raw_cards: Value) -> ParseResult<ParseData> {
+pub fn parse_value(raw_cards: Value) -> ParseResult<ParseData> {
+    Ok(parse(
+        raw_cards.as_array().ok_or(ParseError::InvalidRawCards)?,
+    ))
+}
+
+pub fn parse(raw_cards: &Vec<Value>) -> ParseData {
     let mut errors: Vec<ParseError> = Vec::new();
     let mut strings = Interner::<String>::new();
     let mut card_data = Interner::<CardData>::new();
     let cards = raw_cards
-        .as_array()
-        .ok_or(ParseError::InvalidRawCards)?
         .iter()
-        .map_while(|card| {
+        .filter_map(|card| {
             parse_card(card, &mut strings, &mut card_data).map_or_else(
                 |err| {
                     errors.push(err);
@@ -43,14 +47,14 @@ pub fn parse(raw_cards: Value) -> ParseResult<ParseData> {
             )
         })
         .collect::<Vec<Card>>();
-    Ok(ParseData {
+    ParseData {
         cards: CardDB {
             strings: strings.into_vec(),
             cards,
             card_data: card_data.into_vec(),
         },
         errors,
-    })
+    }
 }
 
 fn get<'a>(map: &'a Map<String, Value>, key: &'static str) -> ParseResult<&'a Value> {
@@ -100,15 +104,20 @@ fn parse_card(
     let name_str = get_str(card, "name")?;
     let name = strings.intern(name_str.to_string());
 
-    let data: CardData = match get_str(card, "supertype")? {
-        "Pokémon" => CardData::Pokemon(parse_pokemon(card, strings)?),
-        "Trainer" => CardData::Trainer(parse_trainer(card)?),
-        "Energy" => CardData::Energy(parse_energy(card, name_str)?),
-        _ => {
-            return Err(ParseError::InvalidCardData(
-                "supertype",
-                "[Pokémon|Trainer|Energy]",
-            ));
+    let data = match get_str(card, "supertype")? {
+        "Pokémon" => parse_pokemon(card, strings).map(CardData::Pokemon),
+        "Trainer" => parse_trainer(card).map(CardData::Trainer),
+        "Energy" => parse_energy(card, name_str).map(CardData::Energy),
+        _ => Err(ParseError::InvalidCardData(
+            "supertype",
+            "[Pokémon|Trainer|Energy]",
+        )),
+    };
+    let data = match data {
+        Ok(data) => data,
+        Err(err) => {
+            println!("Error found on card {id}: {err}");
+            return Err(err);
         }
     };
     Ok(Card {
@@ -161,7 +170,7 @@ fn parse_pokemon(
                 .ok_or(ParseError::InvalidCardData("weakness", "EnergyType"))
         })
         .transpose()?;
-    let retreat_cost = get_u16(card, "convertedRetreatCost")? as u8;
+    let retreat_cost = get_u16(card, "convertedRetreatCost").unwrap_or(0) as u8; // No retreat cost key == no retreat cost
     let subtypes = get_arr(card, "subtypes")?;
     let stage = subtypes
         .first()
@@ -197,7 +206,7 @@ fn parse_trainer(card: &Map<String, Value>) -> ParseResult<Trainer> {
         .and_then(|v| v.as_str())
         .and_then(|s| match s {
             "Item" => Some(TrainerType::Item),
-            "Tool" => Some(TrainerType::Tool),
+            "Pokémon Tool" => Some(TrainerType::Tool),
             "Supporter" => Some(TrainerType::Supporter),
             "Stadium" => Some(TrainerType::Stadium),
             _ => None,
@@ -233,16 +242,16 @@ fn parse_energy(card: &Map<String, Value>, name: &str) -> ParseResult<Energy> {
 
 fn parse_energy_type(type_str: &str) -> Option<EnergyType> {
     let energy_type = match type_str.to_lowercase().as_str() {
-        "Grass" => EnergyType::Grass,
-        "Fire" => EnergyType::Fire,
-        "Water" => EnergyType::Water,
-        "Electric" => EnergyType::Electric,
-        "Psychic" => EnergyType::Psychic,
-        "Fighting" => EnergyType::Fighting,
-        "Dark" => EnergyType::Dark,
-        "Metal" => EnergyType::Metal,
-        "Colorless" => EnergyType::Colorless,
-        "Dragon" => EnergyType::Dragon,
+        "grass" => EnergyType::Grass,
+        "fire" => EnergyType::Fire,
+        "water" => EnergyType::Water,
+        "lightning" => EnergyType::Lightning,
+        "psychic" => EnergyType::Psychic,
+        "fighting" => EnergyType::Fighting,
+        "darkness" => EnergyType::Darkness,
+        "metal" => EnergyType::Metal,
+        "colorless" => EnergyType::Colorless,
+        "dragon" => EnergyType::Dragon,
         _ => return None,
     };
     Some(energy_type)
