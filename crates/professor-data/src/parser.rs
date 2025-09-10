@@ -1,8 +1,3 @@
-// #[cfg(test)]
-// mod tests {
-//     use super::*;
-// }
-
 use professor_core::CardDB;
 use professor_core::card::{
     Card, CardData, Energy, EnergyType, Pokemon, PokemonAttribute, PokemonStage, SpecialEnergy,
