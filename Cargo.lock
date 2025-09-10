@@ -262,6 +262,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "professor-engine"
+version = "0.1.0"
+dependencies = [
+ "professor-core",
+]
+
+[[package]]
 name = "ptr_meta"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
