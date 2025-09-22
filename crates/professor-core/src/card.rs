@@ -1,3 +1,4 @@
+use bitflags::bitflags;
 use crate::interner::InternId;
 
 #[derive(Debug)]
@@ -130,4 +131,22 @@ pub enum TrainerAttribute {
 pub struct Trainer {
     pub r#type: TrainerType,
     pub attributes: Vec<TrainerAttribute>,
+}
+
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(
+    feature = "rkyv",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+pub struct StatusFlags(u8); // Special conditions
+bitflags! {
+    // Resolved in order of declaration
+    impl StatusFlags: u8 {
+        const None = 0;
+        const Poisoned = 0b_0001;
+        const Burned = 0b_0010;
+        const Asleep = 0b_0100;
+        const Paralyzed = 0b_1000;
+        const Confused = 0b_0001_0000;
+    }
 }
