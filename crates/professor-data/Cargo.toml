@@ -13,7 +13,7 @@ professor-core = { path = "../professor-core" }
 thiserror = { workspace = true }
 serde_json = { workspace = true }
 clap = { version = "4.5.47", features = ["derive"], optional = true }
-rkyv = { workspace = true, optional = true }
+bitcode = { workspace = true, optional = true }
 
 [features]
-bin = ["dep:clap", "professor-core/rkyv", "dep:rkyv"]
+bin = ["dep:clap", "professor-core/bitcode", "dep:bitcode"]

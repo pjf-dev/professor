@@ -1,23 +1,16 @@
 use bitflags::bitflags;
-use crate::interner::InternId;
 
 #[derive(Debug)]
-#[cfg_attr(
-    feature = "rkyv",
-    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
-)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct Card {
-    pub name: InternId,
-    pub set_code: InternId,
+    pub name: String,
+    pub set_code: String,
     pub id: u16, // number
-    pub data: InternId,
+    pub data: CardData,
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
-#[cfg_attr(
-    feature = "rkyv",
-    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
-)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum CardData {
     Pokemon(Pokemon),
     Energy(Energy),
@@ -25,27 +18,18 @@ pub enum CardData {
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
-#[cfg_attr(
-    feature = "rkyv",
-    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
-)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum Energy {
     Basic(EnergyType),
     Special(SpecialEnergy),
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
-#[cfg_attr(
-    feature = "rkyv",
-    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
-)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct SpecialEnergy {}
 
 #[derive(Debug, Eq, PartialEq, Hash)]
-#[cfg_attr(
-    feature = "rkyv",
-    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
-)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum EnergyType {
     Grass,
     Fire,
@@ -61,10 +45,7 @@ pub enum EnergyType {
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
-#[cfg_attr(
-    feature = "rkyv",
-    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
-)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum PokemonStage {
     Basic,
     Stage1,
@@ -72,10 +53,7 @@ pub enum PokemonStage {
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
-#[cfg_attr(
-    feature = "rkyv",
-    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
-)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum PokemonAttribute {
     #[allow(non_camel_case_types)]
     ex, // Different from EX uppercase
@@ -85,26 +63,20 @@ pub enum PokemonAttribute {
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
-#[cfg_attr(
-    feature = "rkyv",
-    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
-)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct Pokemon {
     pub r#type: EnergyType,             // No standard cards are dual type
     pub base_hp: u16,                   // max base hp on a card is 340
-    pub evolves_from: Option<InternId>, // Card can only evolve from a card whose name exactly matches this string
-    pub weakness: Option<EnergyType>,   // SV cards are all x2 weakness
+    pub evolves_from: Option<String>, // Card can only evolve from a card whose name exactly matches this string
+    pub weakness: Option<EnergyType>, // SV cards are all x2 weakness
     pub resistance: Option<EnergyType>, // SV cards are all -30 resistance
-    pub retreat_cost: u8,               // All SV cards have colorless retreat cost
+    pub retreat_cost: u8,             // All SV cards have colorless retreat cost
     pub stage: PokemonStage,
     pub attributes: Vec<PokemonAttribute>, // Optimize this later
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
-#[cfg_attr(
-    feature = "rkyv",
-    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
-)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum TrainerType {
     Item,
     Tool,
@@ -113,10 +85,7 @@ pub enum TrainerType {
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
-#[cfg_attr(
-    feature = "rkyv",
-    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
-)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum TrainerAttribute {
     Future,
     Ancient,
@@ -124,20 +93,14 @@ pub enum TrainerAttribute {
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
-#[cfg_attr(
-    feature = "rkyv",
-    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
-)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct Trainer {
     pub r#type: TrainerType,
     pub attributes: Vec<TrainerAttribute>,
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
-#[cfg_attr(
-    feature = "rkyv",
-    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
-)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct StatusFlags(u8); // Special conditions
 bitflags! {
     // Resolved in order of declaration
