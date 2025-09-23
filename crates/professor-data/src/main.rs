@@ -32,8 +32,6 @@ enum CliError {
     Io(#[source] std::io::Error, PathBuf),
     #[error("No valid json file(s) were found in/at {}", .0.display())]
     NoValidJson(PathBuf),
-    #[error(transparent)]
-    Serialization(#[from] rkyv::rancor::Error)
 }
 
 fn main() -> Result<(), CliError> {
@@ -114,13 +112,12 @@ fn main() -> Result<(), CliError> {
                         "{} errors encountered while parsing card json:",
                         cards.errors.len()
                     );
-                    for err in cards.errors {
+                    for err in &cards.errors {
                         eprintln!("{err}");
                     }
                 }
-                let cards = cards.cards;
-                
-                let bytes = rkyv::to_bytes(&cards).map_err(CliError::Serialization)?;
+                let bytes = bitcode::encode(&cards.cards);
+                drop(cards); // Early drop to free memory
 
                 // test outfile arg
                 let out_path = if args.output.is_dir() {
@@ -145,7 +142,8 @@ fn main() -> Result<(), CliError> {
                 let mut out_file = File::create(out_path.clone())
                     .map_err(|err| CliError::Io(err, out_path.clone()))?;
 
-                out_file.write_all(&bytes)
+                out_file
+                    .write_all(&bytes)
                     .map_err(|err| CliError::Io(err, out_path.clone()))?;
 
                 Ok(())
