@@ -58,10 +58,3 @@ impl<'a> PlayerState<'a> {
         }
     }
 }
-
-pub struct GameState<'a> {
-    pub p1_state: PlayerState<'a>,
-    pub p2_state: PlayerState<'a>,
-    pub stadium: Option<Trainer>, // Stadium card in play
-    pub p1_turn: bool,            // Indicates p1 turn (true) or p2 turn (false)
-}
