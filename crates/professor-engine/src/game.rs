@@ -5,6 +5,24 @@ use rand::rngs::SmallRng;
 use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 
+pub enum Action {
+    Draw(u8), // Draw n cards
+    Prize(Vec<u8>), // Index of prize cards to take
+    Pass, // End turn
+}
+
+pub enum StepResult {
+    Success,
+    Rejected, // TODO: Add reason
+    NeedsChoice(ChoiceSpec),
+}
+
+pub enum ChoiceSpec {
+    Draw(u8), // Draw up to n cards
+    Prize(u8), // Take n prize cards
+    Pass, // Pass turn
+}
+
 pub struct Game<'a> {
     card_db: &'a CardDB,
     rng: SmallRng,
@@ -50,6 +68,11 @@ impl<'a> Game<'a> {
 
         self.started = true;
         true
+    }
+
+    // Game step function to be called by library consumers to advance the game
+    pub fn step(&mut self, action: Action) -> Result<StepResult, ()>{
+        todo!()
     }
 }
 
