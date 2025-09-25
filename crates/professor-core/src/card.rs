@@ -1,6 +1,6 @@
 use bitflags::bitflags;
 
-#[derive(Debug)]
+#[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct Card {
     pub name: String,
