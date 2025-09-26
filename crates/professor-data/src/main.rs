@@ -1,10 +1,10 @@
-use clap::{Args, Parser, Subcommand};
+use clap::error::ErrorKind;
+use clap::{Args, Error, Parser, Subcommand, error::Result};
 use professor_core::CardDB;
 use std::fs;
-use std::fs::File;
-use std::io::{Read, Write};
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::PathBuf;
-use thiserror::Error;
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
@@ -27,6 +27,8 @@ struct BuildArgs {
     output: PathBuf,
     #[arg(short, long)]
     force: bool,
+    #[arg(short, long, default_value_t = true)]
+    test: bool,
 }
 
 #[derive(Args, Debug)]
@@ -36,29 +38,25 @@ struct TestArgs {
     compiled: PathBuf,
 }
 
-#[derive(Error, Debug)]
-enum CliError {
-    #[error("Error {0} while reading / writing file {1}")]
-    Io(#[source] std::io::Error, PathBuf),
-    #[error("No valid json file(s) were found in/at {}", .0.display())]
-    NoValidJson(PathBuf),
-    #[error("Unable to decode file at {} into card database. Encountered error: {}", .0.display(), .1)]
-    InvalidCardBytes(PathBuf, bitcode::Error),
-}
-
-fn main() -> Result<(), CliError> {
+fn main() {
     let cli = Cli::parse();
 
-    match cli.command {
+    let res = match cli.command {
         Commands::Build(args) => build(args),
         Commands::Test(args) => test(args),
-    }
+    };
+
+    res.unwrap_or_else(|e| {
+        e.exit();
+    });
 }
 
-fn build(args: BuildArgs) -> Result<(), CliError> {
+fn build(args: BuildArgs) -> Result<()> {
     let cards = parse_input(args.input)?;
+    // Safe because we just initialized cards as Some
     let bytes = bitcode::encode(&cards);
-    drop(cards); // Early drop to free memory
+    // Drops cards early if we're not testing
+    let cards = if args.test { Some(cards) } else { None };
 
     // test outfile arg
     let out_path = if args.output.is_dir() {
@@ -66,37 +64,40 @@ fn build(args: BuildArgs) -> Result<(), CliError> {
     } else {
         args.output.clone()
     };
-    println!(
-        "Writing card set to {}",
-        out_path.display()
-    );
+    println!("Writing card set to {}", out_path.display());
 
-    if out_path.exists() {
-        if args.force {
-            std::fs::remove_file(&out_path).unwrap();
-        } else {
-            return Err(CliError::Io(
-                std::io::Error::new(
-                    std::io::ErrorKind::AlreadyExists,
-                    "File already exists",
-                ),
-                out_path.clone(),
-            ));
-        }
+    let mut file = OpenOptions::new()
+        .create(true)
+        .create_new(!args.force) // Forces AlreadyExists error if args.force is false
+        .write(true)
+        .open(&out_path)?;
+    file.lock()?;
+    file.write_all(bytes.as_slice())?;
+    file.flush()?;
+    file.unlock()?;
+    drop(file);
+
+    // Test file
+    if let Some(cards) = cards {
+        println!("Testing compiled cards file at {}", out_path.display());
+        let bytes_read = fs::read(&out_path)?;
+        let cards_read: CardDB =
+            bitcode::decode(&bytes_read).map_err(|_| Error::new(ErrorKind::ValueValidation))?;
+
+        assert_eq!(bytes, bytes_read);
+        assert_eq!(cards, cards_read);
     }
 
-    fs::write(&out_path, bytes)
-        .map_err(|e| CliError::Io(e, out_path))?;
+    println!("Successfully compiled cards file at {}", out_path.display());
 
     Ok(())
 }
 
-fn test(args: TestArgs) -> Result<(), CliError> {
+fn test(args: TestArgs) -> Result<()> {
     // Load compiled output
-    let bytes_compiled = fs::read(&args.compiled)
-        .map_err(|err| CliError::Io(err, args.compiled.clone()))?;
-    let cards_compiled: CardDB = bitcode::decode(&bytes_compiled)
-        .map_err(|err| CliError::InvalidCardBytes(args.compiled, err))?;
+    let bytes_compiled = fs::read(&args.compiled)?;
+    let cards_compiled: CardDB =
+        bitcode::decode(&bytes_compiled).map_err(|_| Error::new(ErrorKind::ValueValidation))?;
     // Parse input
     let cards_parsed = parse_input(args.raw)?;
     let bytes_parsed = bitcode::encode(&cards_parsed);
@@ -105,21 +106,18 @@ fn test(args: TestArgs) -> Result<(), CliError> {
     assert_eq!(bytes_compiled, bytes_parsed);
     assert_eq!(cards_parsed, cards_compiled);
 
-    println!("Test passed! Asserted that raw and compiled card sets are equal in memory and on disk.");
+    println!(
+        "Test passed! Asserted that raw and compiled card sets are equal in memory and on disk."
+    );
 
     Ok(())
 }
 
-fn parse_input(input: PathBuf) -> Result<CardDB, CliError> {
-    println!(
-        "Parsing card set from {}",
-        input.display(),
-    );
+fn parse_input(input: PathBuf) -> Result<CardDB> {
+    println!("Parsing card set from {}", input.display(),);
     // Load files
     let files = if input.is_dir() {
-        let dir = input
-            .read_dir()
-            .map_err(|err| CliError::Io(err, input.clone()))?;
+        let dir = input.read_dir()?;
         dir.filter_map(|f| {
             f.ok().and_then(|f| {
                 if let Some(ext) = f.path().extension()
@@ -142,41 +140,32 @@ fn parse_input(input: PathBuf) -> Result<CardDB, CliError> {
         }
     };
     // Read JSON
+    let mut len: usize = 0;
     let json = files
-    .iter()
-    .filter_map(|f| {
-        let res = File::open(f)
-            .map(|mut f| {
-                let mut buf = String::new();
-                f.read_to_string(&mut buf).unwrap();
-                buf
-            })
-            .map_err(|err| CliError::Io(err, f.clone()));
-        match res {
-            Ok(str) => match serde_json::from_str(&str) {
-                Ok(json) => Some(json),
-                Err(err) => {
-                    eprintln!("Error parsing json file {}: {err}", f.display());
-                    None
-                }
-            },
-            Err(err) => {
-                eprintln!("{err}");
-                None
-            }
-        }
-    })
-    .collect::<Vec<serde_json::Value>>();
+        .iter()
+        .map(|file| {
+            fs::read_to_string(file)
+                .map_err(Error::from)
+                .and_then(|str| {
+                    serde_json::from_str(&str).map_err(|_| Error::new(ErrorKind::ValueValidation))
+                })
+        })
+        .collect::<Result<Vec<serde_json::Value>>>()?;
     // Parse Cards
-        let mut cards_raw = Vec::new();
-    for mut j in json {
-        let obj = j.as_array_mut();
-        if let Some(obj) = obj {
-            cards_raw.append(obj)
-        } else {
-            // do something
-        }
-    }
+    let cards_raw = json
+        .into_iter()
+        .map(|json| {
+            if let serde_json::Value::Array(arr) = json {
+                len += arr.len();
+                Ok(arr)
+            } else {
+                Err(Error::new(ErrorKind::ValueValidation))
+            }
+        })
+        .collect::<Result<Vec<Vec<serde_json::Value>>>>()?
+        .into_iter()
+        .flatten()
+        .collect::<Vec<serde_json::Value>>();
     let cards = professor_data::parser::parse(&cards_raw);
     if !cards.errors.is_empty() {
         eprintln!(
