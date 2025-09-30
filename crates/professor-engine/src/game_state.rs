@@ -1,4 +1,5 @@
 use professor_core::card::{Card, CardData, Energy, Pokemon, StatusFlags, Trainer};
+use rand::seq::SliceRandom;
 
 // Todo: Optimize fields (size)
 pub struct GPokemon<'a> {
@@ -31,11 +32,11 @@ impl<'a> GPokemon<'a> {
 pub struct PlayerState<'a> {
     // Zones | Todo: Optimize vec sizes
     pub active_pokemon: Option<GPokemon<'a>>,
-    pub bench: Vec<GPokemon<'a>>, // could be limited to 5 (7 w/ Tera)
-    pub prize_cards: Vec<Card>,   // 6 prize card max
-    pub deck: Vec<Card>,          // Max 60 cards
-    pub discard: Vec<Card>,       // Also max 60 cards
-    pub hand: Vec<Card>,          // Initializes to 7 cards
+    pub bench: Vec<GPokemon<'a>>,   // could be limited to 5 (7 w/ Tera)
+    pub prize_cards: Vec<&'a Card>, // 6 prize card max
+    pub deck: Vec<&'a Card>,        // Max 60 cards
+    pub discard: Vec<&'a Card>,     // Also max 60 cards
+    pub hand: Vec<&'a Card>,        // Initializes to 7 cards
     // Actions (reset each turn)
     pub played_energy: bool,    // Only one energy from hand per turn
     pub played_supporter: bool, // Only one supporter may be played per turn
@@ -43,7 +44,7 @@ pub struct PlayerState<'a> {
     pub retreated: bool,        // Can only retreat once per turn
 }
 impl<'a> PlayerState<'a> {
-    pub fn new(deck: [Card; 60]) -> Self {
+    pub fn new(deck: [&'a Card; 60]) -> Self {
         Self {
             active_pokemon: None,
             bench: Vec::with_capacity(5),       // Max 5 without Tera
@@ -56,5 +57,16 @@ impl<'a> PlayerState<'a> {
             played_stadium: false,
             retreated: false,
         }
+    }
+
+    pub fn draw(&mut self, count: u8) {
+        self.hand.extend(self.deck.drain(0..count as usize));
+    }
+
+    pub fn shuffle(&mut self, rng: &mut impl rand::Rng) {
+        // Shuffle deck in place
+        // Uses algo based on Durstenfeld's algorithm,
+        // which itself is based on Fisher-Yates shuffle
+        self.deck.shuffle(rng)
     }
 }
