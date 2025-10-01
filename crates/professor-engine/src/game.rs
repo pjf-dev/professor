@@ -1,67 +1,11 @@
-use crate::game_state::{GPokemon, PlayerState};
+use crate::actions::{Action, ChoiceSpec};
+use crate::agent::PlayerAgent;
+use crate::game_state::PlayerState;
+use crate::observation::ObservableGameState;
+use crate::step_result::StepResult;
 use professor_core::CardDB;
-use professor_core::card::{Card, CardData, PokemonStage, StatusFlags};
+use professor_core::card::{Card, CardData, PokemonStage};
 use rand::Rng;
-
-pub enum StepResult<'a> {
-    Init(ObservableGameState<'a>),    // Initial game state
-    Mulligan(&'a Vec<Vec<&'a Card>>), // Indicates opponent mulliganed and shows each hand that was mulliganed
-    Success(Diff<'a>),                // Diff'd game state
-    End(Option<PlayerID>),            // Player who won the game, None indicates draw
-    Rejected,                         // TODO: Add reason
-}
-
-pub enum Diff<'a> {
-    None,
-    PlayerHand(CardVecDiff<'a>),
-    OpponentHand(i8), // Number of cards added or removed from opponent hand
-    PlayerBench(PokemonVecDiff<'a>),
-    OpponentBench(PokemonVecDiff<'a>),
-    PlayerActive(PokemonDiff),
-    OpponentActive(Option<GPokemon<'a>>),
-    PlayerDiscard(CardVecDiff<'a>),
-    OpponentDiscard(CardVecDiff<'a>),
-    Stadium(Option<Card>),
-    PlayedEnergy(bool),
-    PlayedSupporter(bool),
-    PlayedStadium(bool),
-    Retreated(bool),
-}
-
-pub enum CardVecDiff<'a> {
-    Added(Vec<&'a Card>), // Cards added to vec
-    Removed(Vec<usize>),  // Indices of cards removed from vec
-}
-
-pub enum PokemonVecDiff<'a> {
-    Added(Vec<&'a GPokemon<'a>>),
-    Removed(Vec<usize>),
-    Changed(Vec<(usize, GPokemon<'a>)>),
-}
-
-// TODO: More diffs
-pub enum PokemonDiff {
-    Health(i8),          // Add or sub health
-    Status(StatusFlags), // Add or remove status, user must XOR with previous flags
-}
-
-pub enum BenchDiff<'a> {
-    CardDiff(CardVecDiff<'a>),
-    PokemonDiff(),
-}
-
-pub enum Action {
-    Draw(u8),       // Draw n cards
-    Prize(Vec<u8>), // Index of prize cards to take
-    Pass,           // End turn
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum ChoiceSpec {
-    Draw(u8),  // Draw up to n cards
-    Prize(u8), // Take n prize cards
-    Pass,      // Pass turn
-}
 
 #[derive(Clone, Copy, Debug)]
 pub enum PlayerID {
@@ -112,20 +56,22 @@ impl<'a> Game<'a> {
     fn observe(&'a self, pid: PlayerID) -> ObservableGameState<'a> {
         let pid = pid as usize;
         let opp = pid ^ 1; // 0 -> 1, 1 -> 0
+        let player_state = &self.player_state[pid];
+        let opponent_state = &self.player_state[opp];
         ObservableGameState {
-            player_active: self.player_state[pid].active_pokemon.as_ref(),
-            opponent_active: self.player_state[opp].active_pokemon.as_ref(),
-            player_bench: &self.player_state[pid].bench,
-            opponent_bench: &self.player_state[opp].bench,
-            player_hand: &self.player_state[pid].hand,
-            opponent_hand_count: self.player_state[opp].hand.len() as u8, // hand len should never exceed 60 in theory
-            player_discard: &self.player_state[pid].discard,
-            opponent_discard: &self.player_state[opp].discard,
+            player_active: player_state.active_pokemon.as_ref(),
+            opponent_active: opponent_state.active_pokemon.as_ref(),
+            player_bench: &player_state.bench,
+            opponent_bench: &opponent_state.bench,
+            player_hand: &player_state.hand,
+            opponent_hand_count: opponent_state.hand.len() as u8, // hand len should never exceed 60 in theory
+            player_discard: &player_state.discard,
+            opponent_discard: &opponent_state.discard,
             stadium: self.stadium,
-            played_energy: self.player_state[pid].played_energy,
-            played_supporter: self.player_state[pid].played_supporter,
-            played_stadium: self.player_state[pid].played_stadium,
-            retreated: self.player_state[pid].retreated,
+            played_energy: player_state.played_energy,
+            played_supporter: player_state.played_supporter,
+            played_stadium: player_state.played_stadium,
+            retreated: player_state.retreated,
         }
     }
 }
@@ -253,30 +199,4 @@ fn init_draw_and_check<'a>(
         }
     }
     mulligans
-}
-
-/// Game state that is observable by player agents
-pub struct ObservableGameState<'a> {
-    pub player_active: Option<&'a GPokemon<'a>>,
-    pub opponent_active: Option<&'a GPokemon<'a>>,
-    pub player_bench: &'a Vec<GPokemon<'a>>,
-    pub opponent_bench: &'a Vec<GPokemon<'a>>,
-    pub player_hand: &'a Vec<&'a Card>,
-    pub opponent_hand_count: u8, // Can only see num cards opponent has
-    pub player_discard: &'a Vec<&'a Card>,
-    pub opponent_discard: &'a Vec<&'a Card>,
-    pub stadium: Option<&'a Card>,
-    pub played_energy: bool,
-    pub played_supporter: bool,
-    pub played_stadium: bool,
-    pub retreated: bool,
-}
-
-/// PlayerAgent interface trait for library consumers to implement and pass to Game::new()
-/// The implementor is meant to store their own internal version of the game state provided by the update function
-pub trait PlayerAgent {
-    /// Called by the game engine when it requires the PlayerAgent to make a decision
-    fn decide(&self, choices: Vec<ChoiceSpec>) -> Action;
-    /// Called by the game engine after each step has completed to update the PlayerAgents's internal state
-    fn update(&mut self, result: StepResult);
 }
