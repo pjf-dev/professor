@@ -99,7 +99,7 @@ pub struct Trainer {
     pub attributes: Vec<TrainerAttribute>,
 }
 
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Copy, Clone)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct StatusFlags(u8); // Special conditions
 bitflags! {

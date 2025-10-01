@@ -1,10 +1,9 @@
 use crate::actions::{Action, AttackChoice, ChoiceSpec, PokemonTarget};
 use crate::agent::PlayerAgent;
-use crate::game_state::{GPokemon, PlayerState};
-use crate::observation::ObservableGameState;
-use crate::step_result::StepResult;
-use professor_core::card::{Card, CardData, PokemonStage};
+use crate::game_state::{GPokemon, GameState, PlayerState};
+use crate::step_result::{ActiveDiff, BenchDiff, Diff, StepResult};
 use professor_core::CardDB;
+use professor_core::card::{Card, CardData, PokemonStage};
 use rand::Rng;
 
 #[derive(Clone, Copy, Debug)]
@@ -28,41 +27,197 @@ impl PlayerID {
     }
 }
 
-pub struct Game<'a> {
-    card_db: &'a CardDB,
-    pub player_state: [PlayerState<'a>; 2],
-    pub stadium: Option<&'a Card>, // Stadium card in play
-    pub turn: PlayerID,            // Indicates p1 turn (false, 0) or p2 turn (true, 1)
-    pub started: bool, // Indicates if game already started by performing initial actions (shuffle, draw, prize, etc)
-    pub ended: bool,
+pub struct Game<'a, R: Rng> {
+    _card_db: &'a CardDB,
+    rng: R,
+    agents: [Box<dyn PlayerAgent>; 2],
+    state: GameState<'a>,
 }
 
-impl<'a> Game<'a> {
-    pub fn new(card_db: &'a CardDB, p1_deck: [&'a Card; 60], p2_deck: [&'a Card; 60]) -> Self {
+impl<'a, R: Rng> Game<'a, R> {
+    pub fn new(
+        card_db: &'a CardDB,
+        p1: ([&'a Card; 60], Box<dyn PlayerAgent>),
+        p2: ([&'a Card; 60], Box<dyn PlayerAgent>),
+        rng: R,
+    ) -> Self {
         // TODO: Deck validation
-        let p1_state = PlayerState::new(p1_deck);
-        let p2_state = PlayerState::new(p2_deck);
+        let p1_state = PlayerState::new(p1.0);
+        let p2_state = PlayerState::new(p2.0);
         Self {
-            card_db,
-            player_state: [p1_state, p2_state],
-            stadium: None,
-            turn: PlayerID::P1, // Randomized in start() function
-            started: false,
-            ended: false,
+            _card_db: card_db,
+            rng,
+            agents: [p1.1, p2.1],
+            state: GameState::new(p1_state, p2_state),
         }
     }
 
-    fn step(&self, _action: Action<>) -> StepResult<'a> {
+    /// ## Start game loop:
+    ///   - Setup
+    ///   - Get legal moves for current player
+    ///   - Ask agent to decide move
+    ///   - Call step function with agents choice <-- most important stuff is here
+    ///   - Update agent w/ step result
+    ///   - Repeat until game over
+    pub fn run(mut self) -> Option<PlayerID> {
+        self.setup();
+
+        // Start game loop
+        while !self.state.ended {
+            // This is literally the whole game loop
+            // Get choices -> Agent decides -> Call step function -> Update agent w/ result -> Repeat
+            let choices = self.get_choices();
+            let pid = self.state.turn as usize;
+            let action = self.agents[pid].decide(choices);
+            let _result = self.step(action);
+
+            // todo: update agents w/ result -- need to sanitize results depending on player
+        }
+
+        todo!()
+    }
+
+    /// ## Initialize game by:
+    ///   - Flip coin to decide who goes first
+    ///   - Shuffle decks
+    ///   - Draw 7 cards (each player)
+    ///   - Check for basic Pokemon, if none, reshuffle and note down for mulligan rule
+    ///   - Display mulliaganed hands to players
+    ///   - Determine mulligan draw and execute
+    ///   - Determine starter active pokemon
+    ///   - Update players with game state
+    fn setup(&mut self) -> bool {
+        if self.state.started {
+            return false; // Maybe throw an error instead
+        }
+        // "Flip coin" deciding first player
+        self.state.turn = PlayerID::from_bool(self.rng.random::<bool>());
+        // Initially shuffle and draw cards for both players, noting mulligans
+        let p1_mulligans = self.state.player_state[0].init_draw_and_check(&mut self.rng);
+        let p2_mulligans = self.state.player_state[1].init_draw_and_check(&mut self.rng);
+
+        // determine draws, negative indicates p1 draws, positive indicates p2 draws
+        let draws: isize = p1_mulligans.len() as isize - p2_mulligans.len() as isize;
+
+        // Display mulliganed hands to both players
+        if p1_mulligans.len() > 0 {
+            self.agents[0].update(StepResult::Mulligan(&p1_mulligans));
+            self.agents[1].update(StepResult::Mulligan(&p1_mulligans));
+        }
+        if p2_mulligans.len() > 0 {
+            self.agents[1].update(StepResult::Mulligan(&p2_mulligans));
+            self.agents[0].update(StepResult::Mulligan(&p2_mulligans));
+        }
+        // Request draws for player with least mulligans
+        if draws != 0 {
+            let mut pid: usize = 0;
+            let draws = if draws.is_negative() {
+                -draws
+            } else {
+                pid = 1;
+                draws
+            } as u8;
+            loop {
+                let choice = ChoiceSpec::Draw(draws);
+                let action = self.agents[pid].decide(vec![choice]);
+                match action {
+                    Action::Draw(n) => {
+                        self.state.player_state[pid].draw(n);
+                        break;
+                    }
+                    _ => {} // continue looping until proper action is taken
+                }
+            }
+        }
+
+        // Update both agents with initial state
+        let p1_obs = self.state.observe(PlayerID::P1);
+        self.agents[0].update(StepResult::Init(p1_obs));
+        let p2_obs = self.state.observe(PlayerID::P2);
+        self.agents[1].update(StepResult::Init(p2_obs));
+
+        // Choose initial active & benched pokemon
+        for (i, agent) in self.agents.iter_mut().enumerate() {
+            let player = &mut self.state.player_state[i];
+            let mut basic_pokemon_indices = player.find_basic_pokemon_in_hand(); // Never empty due to initial draw check
+            loop {
+                // Loop until valid choice is made
+                let choice = ChoiceSpec::PlayStarterPokemon {
+                    hand_indices: basic_pokemon_indices.clone(),
+                };
+                let action = agent.decide(vec![choice]);
+                if let Action::PlayStarterPokemon { hand_index } = action
+                    && basic_pokemon_indices.contains(&hand_index)
+                {
+                    // Todo: Faster removal
+                    let base = player.hand.remove(hand_index as usize);
+                    // Remove chosen card from basic pokemon indexes to reuse later in initial benched choice
+                    basic_pokemon_indices
+                        .remove(basic_pokemon_indices.binary_search(&hand_index).unwrap());
+                    let g_pokemon = GPokemon::new(base); // Should always be some() from earlier checks
+                    player.active_pokemon = g_pokemon;
+                    // update player with new active, opponent updated later
+                    agent.update(StepResult::Success(vec![Diff::PlayerActive(
+                        ActiveDiff::Added(base),
+                    )]));
+                    break;
+                }
+            }
+            // choose benched (if available)
+            while basic_pokemon_indices.len() > 0 && player.bench.len() < 5 {
+                let choices = vec![
+                    ChoiceSpec::PlayBasicPokemon {
+                        hand_indices: basic_pokemon_indices.clone(),
+                        bench_slots_available: (5 - player.bench.len()) as u8,
+                    },
+                    ChoiceSpec::Pass, // can choose to not bench any
+                ];
+                let action = agent.decide(choices);
+                match action {
+                    Action::Pass => break, // do nothing and continue to next part of setup
+                    Action::PlayBasicPokemon { hand_index } => {
+                        let base = player.hand.remove(hand_index as usize);
+                        basic_pokemon_indices
+                            .remove(basic_pokemon_indices.binary_search(&hand_index).unwrap());
+                        let g_pokemon = GPokemon::new(base).unwrap();
+                        // Update player with new bench, opponent updated later
+                        player.bench.push(g_pokemon);
+                        agent.update(StepResult::Success(vec![Diff::PlayerActive(
+                            ActiveDiff::Added(base),
+                        )]));
+                    }
+                    _ => continue, // Continue looping
+                }
+            }
+        }
+
+        // Update agents with opponents active Pokemon and bench
+        for (i, agent) in self.agents.iter_mut().enumerate() {
+            let opponent = &self.state.player_state[i ^ 1];
+            let active_diff = ActiveDiff::Added(opponent.active_pokemon.as_ref().unwrap().base);
+            let bench_diff =
+                BenchDiff::Added(opponent.bench.iter().map(|card| card.base).collect());
+            agent.update(StepResult::Update(vec![
+                Diff::OpponentActive(active_diff),
+                Diff::OpponentBench(bench_diff),
+            ]));
+        }
+
+        self.state.started = true;
+        true
+    }
+
+    fn step(&self, _action: Action) -> StepResult<'a> {
         todo!()
     }
 
     fn get_choices(&self) -> Vec<ChoiceSpec> {
-        let pid = self.turn as usize;
-        let player = &self.player_state[pid];
+        let pid = self.state.turn as usize;
+        let player = &self.state.player_state[pid];
 
         let mut choices = Vec::new();
 
-        if player.active_pokemon.is_none() && !player.bench.is_empty(){
+        if player.active_pokemon.is_none() && !player.bench.is_empty() {
             // Must pick new active pokemon
             choices.push(ChoiceSpec::SetActiveFromBench {
                 bench_indices: (0..player.bench.len() as u8).collect(),
@@ -261,10 +416,10 @@ impl<'a> Game<'a> {
     fn get_retreat_choice(&self, player: &PlayerState<'a>) -> Option<ChoiceSpec> {
         if let Some(active_pokemon) = &player.active_pokemon {
             // Check if Pokemon can retreat (not asleep or paralyzed)
-            if !active_pokemon
-                .status_flags
-                .contains(professor_core::card::StatusFlags::Asleep | professor_core::card::StatusFlags::Paralyzed)
-            {
+            if !active_pokemon.status_flags.contains(
+                professor_core::card::StatusFlags::Asleep
+                    | professor_core::card::StatusFlags::Paralyzed,
+            ) {
                 let retreat_cost = active_pokemon.base_pokemon.retreat_cost;
                 let available_energy = active_pokemon.attached_energy.len() as u8;
 
@@ -291,9 +446,9 @@ impl<'a> Game<'a> {
     /// Check if the game is over (win condition met) excluding no draw condition
     /// Returns: Some(winner) if game over, otherwise None
     pub fn is_game_over(&self) -> Option<PlayerID> {
-        for (player_idx, player_state) in self.player_state.iter().enumerate() {
+        for (player_idx, player_state) in self.state.player_state.iter().enumerate() {
             let opponent_idx = player_idx ^ 1;
-            let opponent_state = &self.player_state[opponent_idx];
+            let opponent_state = &self.state.player_state[opponent_idx];
             // Should always be Some()
             let player_id = PlayerID::from_u8(player_idx as u8).unwrap();
 
@@ -328,169 +483,4 @@ impl<'a> Game<'a> {
             false
         }
     }
-
-    fn observe(&'a self, pid: PlayerID) -> ObservableGameState<'a> {
-        let pid = pid as usize;
-        let opp = pid ^ 1; // 0 -> 1, 1 -> 0
-        let player_state = &self.player_state[pid];
-        let opponent_state = &self.player_state[opp];
-        ObservableGameState {
-            player_active: player_state.active_pokemon.as_ref(),
-            opponent_active: opponent_state.active_pokemon.as_ref(),
-            player_bench: &player_state.bench,
-            opponent_bench: &opponent_state.bench,
-            player_hand: &player_state.hand,
-            opponent_hand_count: opponent_state.hand.len() as u8, // hand len should never exceed 60 in theory
-            player_discard: &player_state.discard,
-            opponent_discard: &opponent_state.discard,
-            stadium: self.stadium,
-            played_energy: player_state.played_energy,
-            played_supporter: player_state.played_supporter,
-            played_stadium: player_state.played_stadium,
-            retreated: player_state.retreated,
-        }
-    }
-}
-
-/// # Initialize and start the game loop
-/// ## Initialize game by:
-///   - Flip coin to decide who goes first
-///   - Shuffle decks
-///   - Draw 7 cards (each player)
-///   - Check for basic Pokemon, if none, reshuffle and note down for mulligan rule
-/// ## Then start game loop:
-///   - Get legal moves for current player
-///   - Ask agent to decide move
-///   - Call step function with agents choice <-- most important stuff is here
-///   - Update agent w/ step result
-///   - Repeat until game over
-pub fn run<'a, P1A: PlayerAgent, P2A: PlayerAgent, R: Rng>(
-    card_db: &'a CardDB,
-    p1: ([&'a Card; 60], P1A),
-    p2: ([&'a Card; 60], P2A),
-    mut rng: &mut R,
-) -> Option<PlayerID> {
-    let mut game = Game::new(card_db, p1.0, p2.0);
-    let mut agents: [Box<dyn PlayerAgent>; 2] = [Box::from(p1.1), Box::from(p2.1)];
-
-    // BEGIN SETUP PHASE
-
-    // "Flip coin" deciding first player
-    game.turn = PlayerID::from_bool(rng.random::<bool>());
-    // Initially shuffle and draw cards for both players, noting mulligans
-    let p1_mulligans = init_draw_and_check(&mut game.player_state[0], &mut rng);
-    let p2_mulligans = init_draw_and_check(&mut game.player_state[1], &mut rng);
-
-    // determine draws, negative indicates p1 draws, positive indicates p2 draws
-    let draws: isize = p1_mulligans.len() as isize - p2_mulligans.len() as isize;
-
-    // Display mulliganed hands to both players
-    if p1_mulligans.len() > 0 {
-        agents[0].update(StepResult::Mulligan(&p1_mulligans));
-        agents[1].update(StepResult::Mulligan(&p1_mulligans));
-    }
-    if p2_mulligans.len() > 0 {
-        agents[1].update(StepResult::Mulligan(&p2_mulligans));
-        agents[0].update(StepResult::Mulligan(&p2_mulligans));
-    }
-    // Request draws for player with least mulligans
-    if draws != 0 {
-        let mut pid: usize = 0;
-        let draws = if draws.is_negative() {
-            -draws
-        } else {
-            pid = 1;
-            draws
-        } as u8;
-        loop {
-            let choice = ChoiceSpec::Draw(draws);
-            let action = agents[pid].decide(vec![choice]);
-            match action {
-                Action::Draw(n) => {
-                    game.player_state[pid].draw(n);
-                    break;
-                }
-                _ => {} // continue looping until proper action is taken
-            }
-        }
-    }
-
-    // Update both agents with initial state
-    let p1_obs = game.observe(PlayerID::P1);
-    agents[0].update(StepResult::Init(p1_obs));
-    let p2_obs = game.observe(PlayerID::P2);
-    agents[1].update(StepResult::Init(p2_obs));
-
-    // Choose initial active pokemon
-    for (i, agent) in agents.iter_mut().enumerate() {
-        let player = &mut game.player_state[i];
-        let basic_pokemon_indices = player.find_basic_pokemon_in_hand(); // Never empty due to initial draw check
-        loop { // Loop until valid choice is made
-            let choice = ChoiceSpec::PlayStarterPokemon {
-                hand_indices: basic_pokemon_indices.clone(),
-            };
-            let action = agent.decide(vec![choice]);
-            if let Action::PlayStarterPokemon { hand_index } = action
-                && basic_pokemon_indices.contains(&hand_index) {
-                // Todo: Faster removal
-                let base = player.hand.remove(hand_index as usize);
-                let g_pokemon = GPokemon::new(base); // Should always be some() from earlier checks
-                player.active_pokemon = g_pokemon;
-                break;
-            }
-        }
-    }
-
-    // Update agents with new active Pokemon and bench
-
-
-    // END SETUP PHASE
-
-    // Start game loop
-    while !game.ended {
-        // This is literally the whole game loop
-        // Get choices -> Agent decides -> Call step function -> Update agent w/ result -> Repeat
-        let choices = game.get_choices();
-        let pid = game.turn as usize;
-        let action = agents[pid].decide(choices);
-        let _result = game.step(action);
-
-        // todo: update agents w/ result -- need to sanitize results depending on player
-    }
-
-    todo!()
-}
-
-fn init_draw_and_check<'a>(
-    pstate: &mut PlayerState<'a>,
-    rng: &mut impl rand::Rng,
-) -> Vec<Vec<&'a Card>> {
-    let mut mulligans: Vec<Vec<&'a Card>> = Vec::new();
-    loop {
-        pstate.shuffle(rng);
-        // Draw 7 cards
-        pstate.draw(7);
-        // Check if hand has basic Pokemon
-        if pstate
-            .hand
-            .iter()
-            .find(|&card| {
-                if let CardData::Pokemon(pokemon) = &card.data {
-                    pokemon.stage == PokemonStage::Basic
-                } else {
-                    false
-                }
-            })
-            .is_some()
-        {
-            // No mulligan in hand
-            break;
-        } else {
-            let mulligan = pstate.hand.clone();
-            // Move cards back to deck for reshuffle
-            pstate.deck.extend(pstate.hand.drain(0..7));
-            mulligans.push(mulligan);
-        }
-    }
-    mulligans
 }
