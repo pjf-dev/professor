@@ -1,10 +1,10 @@
-use crate::actions::{Action, AttackChoice, ChoiceSpec, GamePhase, PokemonTarget};
+use crate::actions::{Action, AttackChoice, ChoiceSpec, PokemonTarget};
 use crate::agent::PlayerAgent;
-use crate::game_state::PlayerState;
+use crate::game_state::{GPokemon, PlayerState};
 use crate::observation::ObservableGameState;
 use crate::step_result::StepResult;
-use professor_core::CardDB;
 use professor_core::card::{Card, CardData, PokemonStage};
+use professor_core::CardDB;
 use rand::Rng;
 
 #[derive(Clone, Copy, Debug)]
@@ -19,6 +19,13 @@ impl PlayerID {
             false => PlayerID::P2,
         }
     }
+    pub fn from_u8(n: u8) -> Option<Self> {
+        match n {
+            0 => Some(PlayerID::P1),
+            1 => Some(PlayerID::P2),
+            _ => None,
+        }
+    }
 }
 
 pub struct Game<'a> {
@@ -26,7 +33,6 @@ pub struct Game<'a> {
     pub player_state: [PlayerState<'a>; 2],
     pub stadium: Option<&'a Card>, // Stadium card in play
     pub turn: PlayerID,            // Indicates p1 turn (false, 0) or p2 turn (true, 1)
-    pub phase: GamePhase,          // Current game phase
     pub started: bool, // Indicates if game already started by performing initial actions (shuffle, draw, prize, etc)
     pub ended: bool,
 }
@@ -41,150 +47,70 @@ impl<'a> Game<'a> {
             player_state: [p1_state, p2_state],
             stadium: None,
             turn: PlayerID::P1, // Randomized in start() function
-            phase: GamePhase::Setup,
             started: false,
             ended: false,
         }
     }
 
-    fn step(&mut self, _action: Action) -> StepResult {
+    fn step(&self, _action: Action<>) -> StepResult<'a> {
         todo!()
     }
 
     fn get_choices(&self) -> Vec<ChoiceSpec> {
-        let mut choices = Vec::new();
-        let current_player_idx = self.turn as usize;
-        let current_player = &self.player_state[current_player_idx];
+        let pid = self.turn as usize;
+        let player = &self.player_state[pid];
 
-        match self.phase {
-            GamePhase::Setup => {
-                self.get_setup_choices(&mut choices, current_player);
-            }
-            GamePhase::TurnStart => {
-                self.get_turn_start_choices(&mut choices, current_player);
-            }
-            GamePhase::MainPhase => {
-                self.get_main_phase_choices(&mut choices, current_player);
-            }
-            GamePhase::AttackPhase => {
-                self.get_attack_choices(&mut choices, current_player);
-            }
-            GamePhase::TurnEnd => {
-                choices.push(ChoiceSpec::EndTurn);
-            }
+        let mut choices = Vec::new();
+
+        if player.active_pokemon.is_none() && !player.bench.is_empty(){
+            // Must pick new active pokemon
+            choices.push(ChoiceSpec::SetActiveFromBench {
+                bench_indices: (0..player.bench.len() as u8).collect(),
+            });
+            return choices;
         }
+
+        choices.extend(self.get_basic_pokemon_choices(player));
+
+        choices.extend(self.get_evolution_choices(player));
+
+        if !player.played_energy {
+            choices.extend(self.get_energy_attachment_choices(player));
+        }
+
+        choices.extend(self.get_trainer_choices(player));
+
+        if !player.retreated && player.active_pokemon.is_some() {
+            choices.extend(self.get_retreat_choice(player));
+        }
+
+        if let Some(active_pokemon) = &player.active_pokemon {
+            choices.push(ChoiceSpec::Attack {
+                available_attacks: self.get_available_attacks(active_pokemon),
+            });
+        }
+
+        choices.push(ChoiceSpec::EndTurn);
 
         choices
     }
 
-    fn get_setup_choices(&self, choices: &mut Vec<ChoiceSpec>, player: &PlayerState<'a>) {
-        // During setup, player needs to place basic Pokemon
-        let basic_pokemon_indices = self.find_basic_pokemon_in_hand(player);
-
-        if !basic_pokemon_indices.is_empty() {
-            let can_set_active = player.active_pokemon.is_none();
-            let bench_slots_available = (5 - player.bench.len()) as u8;
-
-            choices.push(ChoiceSpec::PlayBasicPokemon {
-                hand_indices: basic_pokemon_indices,
-                can_set_active,
-                bench_slots_available,
-            });
-        }
-
-        // If setup is complete (has active Pokemon), can proceed
-        if player.active_pokemon.is_some() && player.prize_cards.len() == 6 {
-            choices.push(ChoiceSpec::EndTurn);
-        }
-    }
-
-    fn get_turn_start_choices(&self, choices: &mut Vec<ChoiceSpec>, player: &PlayerState<'a>) {
-        // Mandatory draw at start of turn
-        if !player.deck.is_empty() {
-            choices.push(ChoiceSpec::Draw(1));
-        }
-    }
-
-    fn get_main_phase_choices(&self, choices: &mut Vec<ChoiceSpec>, player: &PlayerState<'a>) {
-        // 1. Play basic Pokemon from hand
-        self.add_basic_pokemon_choices(choices, player);
-
-        // 2. Evolve Pokemon (not on turn they entered play)
-        self.add_evolution_choices(choices, player);
-
-        // 3. Attach energy (once per turn)
-        if !player.played_energy {
-            self.add_energy_attachment_choices(choices, player);
-        }
-
-        // 4. Play trainer cards
-        self.add_trainer_choices(choices, player);
-
-        // 5. Retreat active Pokemon
-        if !player.retreated && player.active_pokemon.is_some() {
-            self.add_retreat_choices(choices, player);
-        }
-
-        // 6. Set active Pokemon from bench if no active
-        if player.active_pokemon.is_none() && !player.bench.is_empty() {
-            let bench_indices: Vec<u8> = (0..player.bench.len() as u8).collect();
-            choices.push(ChoiceSpec::SetActiveFromBench { bench_indices });
-        }
-
-        // 7. Proceed to attack phase
-        if player.active_pokemon.is_some() {
-            choices.push(ChoiceSpec::Attack {
-                available_attacks: Vec::new(),
-            }); // Placeholder
-        }
-
-        // 8. End turn without attacking
-        choices.push(ChoiceSpec::EndTurn);
-    }
-
-    fn get_attack_choices(&self, choices: &mut Vec<ChoiceSpec>, player: &PlayerState<'a>) {
-        if let Some(active_pokemon) = &player.active_pokemon {
-            let available_attacks = self.get_available_attacks(active_pokemon);
-            if !available_attacks.is_empty() {
-                choices.push(ChoiceSpec::Attack { available_attacks });
-            }
-        }
-        // Can always choose not to attack
-        choices.push(ChoiceSpec::EndTurn);
-    }
-
-    fn find_basic_pokemon_in_hand(&self, player: &PlayerState<'a>) -> Vec<u8> {
-        player
-            .hand
-            .iter()
-            .enumerate()
-            .filter_map(|(i, card)| {
-                if let CardData::Pokemon(pokemon) = &card.data {
-                    if pokemon.stage == PokemonStage::Basic {
-                        return Some(i as u8);
-                    }
-                }
-                None
-            })
-            .collect()
-    }
-
-    fn add_basic_pokemon_choices(&self, choices: &mut Vec<ChoiceSpec>, player: &PlayerState<'a>) {
-        let basic_pokemon_indices = self.find_basic_pokemon_in_hand(player);
+    fn get_basic_pokemon_choices(&self, player: &PlayerState<'a>) -> Option<ChoiceSpec> {
+        let basic_pokemon_indices = player.find_basic_pokemon_in_hand();
 
         if !basic_pokemon_indices.is_empty() && player.bench.len() < 5 {
-            let can_set_active = player.active_pokemon.is_none();
             let bench_slots_available = (5 - player.bench.len()) as u8;
 
-            choices.push(ChoiceSpec::PlayBasicPokemon {
+            Some(ChoiceSpec::PlayBasicPokemon {
                 hand_indices: basic_pokemon_indices,
-                can_set_active,
                 bench_slots_available,
-            });
+            })
+        } else {
+            None
         }
     }
 
-    fn add_evolution_choices(&self, choices: &mut Vec<ChoiceSpec>, player: &PlayerState<'a>) {
+    fn get_evolution_choices(&self, player: &PlayerState<'a>) -> Option<ChoiceSpec> {
         let mut evolution_cards = Vec::new();
         let mut valid_targets = Vec::new();
 
@@ -215,18 +141,16 @@ impl<'a> Game<'a> {
         }
 
         if !evolution_cards.is_empty() {
-            choices.push(ChoiceSpec::EvolvePokemon {
+            Some(ChoiceSpec::EvolvePokemon {
                 hand_indices: evolution_cards,
                 valid_targets,
-            });
+            })
+        } else {
+            None
         }
     }
 
-    fn add_energy_attachment_choices(
-        &self,
-        choices: &mut Vec<ChoiceSpec>,
-        player: &PlayerState<'a>,
-    ) {
+    fn get_energy_attachment_choices(&self, player: &PlayerState<'a>) -> Option<ChoiceSpec> {
         let energy_indices: Vec<u8> = player
             .hand
             .iter()
@@ -252,15 +176,20 @@ impl<'a> Game<'a> {
             }
 
             if !valid_targets.is_empty() {
-                choices.push(ChoiceSpec::AttachEnergy {
+                Some(ChoiceSpec::AttachEnergy {
                     hand_indices: energy_indices,
                     valid_targets,
-                });
+                })
+            } else {
+                None
             }
+        } else {
+            None
         }
     }
 
-    fn add_trainer_choices(&self, choices: &mut Vec<ChoiceSpec>, player: &PlayerState<'a>) {
+    fn get_trainer_choices(&self, player: &PlayerState<'a>) -> Vec<ChoiceSpec> {
+        let mut choices = Vec::new();
         let mut item_indices = Vec::new();
         let mut supporter_indices = Vec::new();
         let mut stadium_indices = Vec::new();
@@ -325,28 +254,28 @@ impl<'a> Game<'a> {
                 });
             }
         }
+
+        choices
     }
 
-    fn add_retreat_choices(&self, choices: &mut Vec<ChoiceSpec>, player: &PlayerState<'a>) {
+    fn get_retreat_choice(&self, player: &PlayerState<'a>) -> Option<ChoiceSpec> {
         if let Some(active_pokemon) = &player.active_pokemon {
             // Check if Pokemon can retreat (not asleep or paralyzed)
             if !active_pokemon
                 .status_flags
-                .contains(professor_core::card::StatusFlags::Asleep)
-                && !active_pokemon
-                    .status_flags
-                    .contains(professor_core::card::StatusFlags::Paralyzed)
+                .contains(professor_core::card::StatusFlags::Asleep | professor_core::card::StatusFlags::Paralyzed)
             {
                 let retreat_cost = active_pokemon.base_pokemon.retreat_cost;
                 let available_energy = active_pokemon.attached_energy.len() as u8;
 
-                if available_energy >= retreat_cost && !player.bench.is_empty() {
-                    choices.push(ChoiceSpec::Retreat {
+                if available_energy >= retreat_cost && !player.bench.len() <= 5 {
+                    return Some(ChoiceSpec::Retreat {
                         required_energy: retreat_cost,
                     });
                 }
             }
         }
+        None
     }
 
     fn get_available_attacks(
@@ -359,42 +288,23 @@ impl<'a> Game<'a> {
         Vec::new()
     }
 
-    // Helper methods for game state validation and checks
-
-    /// Check if the game is over (win condition met)
+    /// Check if the game is over (win condition met) excluding no draw condition
+    /// Returns: Some(winner) if game over, otherwise None
     pub fn is_game_over(&self) -> Option<PlayerID> {
         for (player_idx, player_state) in self.player_state.iter().enumerate() {
             let opponent_idx = player_idx ^ 1;
             let opponent_state = &self.player_state[opponent_idx];
+            // Should always be Some()
+            let player_id = PlayerID::from_u8(player_idx as u8).unwrap();
 
             // Win condition 1: All prize cards taken
             if player_state.prize_cards.is_empty() {
-                return Some(if player_idx == 0 {
-                    PlayerID::P1
-                } else {
-                    PlayerID::P2
-                });
+                return Some(player_id);
             }
 
             // Win condition 2: Opponent has no Pokemon in play
             if opponent_state.active_pokemon.is_none() && opponent_state.bench.is_empty() {
-                return Some(if player_idx == 0 {
-                    PlayerID::P1
-                } else {
-                    PlayerID::P2
-                });
-            }
-
-            // Win condition 3: Opponent cannot draw at start of turn (deck is empty)
-            if self.phase == GamePhase::TurnStart
-                && self.turn as usize == opponent_idx
-                && opponent_state.deck.is_empty()
-            {
-                return Some(if player_idx == 0 {
-                    PlayerID::P1
-                } else {
-                    PlayerID::P2
-                });
+                return Some(player_id);
             }
         }
         None
@@ -417,76 +327,6 @@ impl<'a> Game<'a> {
         } else {
             false
         }
-    }
-
-    /// Check if a player has sufficient energy to pay for a retreat
-    pub fn can_pay_retreat_cost(&self, pokemon: &crate::game_state::GPokemon<'a>) -> bool {
-        pokemon.attached_energy.len() >= pokemon.base_pokemon.retreat_cost as usize
-    }
-
-    /// Get the current player's state
-    pub fn current_player(&self) -> &PlayerState<'a> {
-        &self.player_state[self.turn as usize]
-    }
-
-    /// Get the opponent's state
-    pub fn opponent(&self) -> &PlayerState<'a> {
-        &self.player_state[(self.turn as usize) ^ 1]
-    }
-
-    /// Transition to the next game phase
-    pub fn advance_phase(&mut self) {
-        match self.phase {
-            GamePhase::Setup => {
-                if self.current_player().active_pokemon.is_some() {
-                    self.phase = GamePhase::TurnStart;
-                }
-            }
-            GamePhase::TurnStart => {
-                self.phase = GamePhase::MainPhase;
-            }
-            GamePhase::MainPhase => {
-                self.phase = GamePhase::AttackPhase;
-            }
-            GamePhase::AttackPhase | GamePhase::TurnEnd => {
-                self.phase = GamePhase::TurnStart;
-                self.switch_turn();
-                self.reset_turn_flags();
-            }
-        }
-    }
-
-    /// Switch to the other player's turn
-    pub fn switch_turn(&mut self) {
-        self.turn = match self.turn {
-            PlayerID::P1 => PlayerID::P2,
-            PlayerID::P2 => PlayerID::P1,
-        };
-    }
-
-    /// Reset per-turn flags for the current player
-    pub fn reset_turn_flags(&mut self) {
-        let current_player = &mut self.player_state[self.turn as usize];
-        current_player.played_energy = false;
-        current_player.played_supporter = false;
-        current_player.played_stadium = false;
-        current_player.retreated = false;
-
-        // Reset evolution flags for all Pokemon
-        if let Some(active) = &mut current_player.active_pokemon {
-            active.evolved = false;
-        }
-        for pokemon in &mut current_player.bench {
-            pokemon.evolved = false;
-        }
-    }
-
-    /// Check if the setup phase is complete for both players
-    pub fn is_setup_complete(&self) -> bool {
-        self.player_state[0].active_pokemon.is_some()
-            && self.player_state[1].active_pokemon.is_some()
-            && self.player_state[0].prize_cards.len() == 6
-            && self.player_state[1].prize_cards.len() == 6
     }
 
     fn observe(&'a self, pid: PlayerID) -> ObservableGameState<'a> {
@@ -533,6 +373,8 @@ pub fn run<'a, P1A: PlayerAgent, P2A: PlayerAgent, R: Rng>(
     let mut game = Game::new(card_db, p1.0, p2.0);
     let mut agents: [Box<dyn PlayerAgent>; 2] = [Box::from(p1.1), Box::from(p2.1)];
 
+    // BEGIN SETUP PHASE
+
     // "Flip coin" deciding first player
     game.turn = PlayerID::from_bool(rng.random::<bool>());
     // Initially shuffle and draw cards for both players, noting mulligans
@@ -578,6 +420,31 @@ pub fn run<'a, P1A: PlayerAgent, P2A: PlayerAgent, R: Rng>(
     agents[0].update(StepResult::Init(p1_obs));
     let p2_obs = game.observe(PlayerID::P2);
     agents[1].update(StepResult::Init(p2_obs));
+
+    // Choose initial active pokemon
+    for (i, agent) in agents.iter_mut().enumerate() {
+        let player = &mut game.player_state[i];
+        let basic_pokemon_indices = player.find_basic_pokemon_in_hand(); // Never empty due to initial draw check
+        loop { // Loop until valid choice is made
+            let choice = ChoiceSpec::PlayStarterPokemon {
+                hand_indices: basic_pokemon_indices.clone(),
+            };
+            let action = agent.decide(vec![choice]);
+            if let Action::PlayStarterPokemon { hand_index } = action
+                && basic_pokemon_indices.contains(&hand_index) {
+                // Todo: Faster removal
+                let base = player.hand.remove(hand_index as usize);
+                let g_pokemon = GPokemon::new(base); // Should always be some() from earlier checks
+                player.active_pokemon = g_pokemon;
+                break;
+            }
+        }
+    }
+
+    // Update agents with new active Pokemon and bench
+
+
+    // END SETUP PHASE
 
     // Start game loop
     while !game.ended {

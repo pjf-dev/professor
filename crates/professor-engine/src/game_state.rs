@@ -1,4 +1,4 @@
-use professor_core::card::{Card, CardData, Energy, Pokemon, StatusFlags, Trainer};
+use professor_core::card::{Card, CardData, Energy, Pokemon, PokemonStage, StatusFlags, Trainer};
 use rand::seq::SliceRandom;
 
 // Todo: Optimize fields (size)
@@ -68,5 +68,20 @@ impl<'a> PlayerState<'a> {
         // Uses algo based on Durstenfeld's algorithm,
         // which itself is based on Fisher-Yates shuffle
         self.deck.shuffle(rng)
+    }
+
+    pub fn find_basic_pokemon_in_hand(&self) -> Vec<u8> {
+        self
+            .hand
+            .iter()
+            .enumerate()
+            .filter_map(|(i, card)| {
+                if let CardData::Pokemon(pokemon) = &card.data
+                    && pokemon.stage == PokemonStage::Basic {
+                        return Some(i as u8);
+                }
+                None
+            })
+            .collect()
     }
 }
