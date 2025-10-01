@@ -1,45 +1,56 @@
 use crate::game::PlayerID;
-use crate::game_state::GPokemon;
-use crate::observation::ObservableGameState;
+use crate::observation::ObservedGameState;
 use professor_core::card::{Card, StatusFlags};
 
 pub enum StepResult<'a> {
-    Init(ObservableGameState<'a>),    // Initial game state
+    Init(ObservedGameState<'a>),      // Initial game state
     Mulligan(&'a Vec<Vec<&'a Card>>), // Indicates opponent mulliganed and shows each hand that was mulliganed
-    Success(Diff<'a>),                // Diff'd game state
-    End(Option<PlayerID>),            // Player who won the game, None indicates draw
-    Rejected,                         // TODO: Add reason
+    Success(Vec<Diff<'a>>),           // Diff'd game state
+    Update(Vec<Diff<'a>>), // Simply indicates an update to the game state, usually in response to opponent action
+    End(Option<PlayerID>), // Player who won the game, None indicates draw
+    Rejected,              // TODO: Add reason
 }
 
+#[derive(Clone, Debug)]
 pub enum Diff<'a> {
     None,
     PlayerHand(CardVecDiff<'a>),
     OpponentHand(i8), // Number of cards added or removed from opponent hand
-    PlayerBench(PokemonVecDiff<'a>),
-    OpponentBench(PokemonVecDiff<'a>),
-    PlayerActive(PokemonDiff),
-    OpponentActive(Option<GPokemon<'a>>),
+    PlayerBench(BenchDiff<'a>),
+    OpponentBench(BenchDiff<'a>),
+    PlayerActive(ActiveDiff<'a>),
+    OpponentActive(ActiveDiff<'a>),
     PlayerDiscard(CardVecDiff<'a>),
     OpponentDiscard(CardVecDiff<'a>),
-    Stadium(Option<Card>),
+    Stadium(Option<&'a Card>),
     PlayedEnergy(bool),
     PlayedSupporter(bool),
     PlayedStadium(bool),
     Retreated(bool),
 }
 
+#[derive(Clone, Debug)]
 pub enum CardVecDiff<'a> {
     Added(Vec<&'a Card>), // Cards added to vec
     Removed(Vec<usize>),  // Indices of cards removed from vec
 }
 
-pub enum PokemonVecDiff<'a> {
-    Added(Vec<&'a GPokemon<'a>>),
+#[derive(Clone, Debug)]
+pub enum ActiveDiff<'a> {
+    Added(&'a Card),
+    Retreated,
+    Changed(Vec<PokemonDiff>),
+}
+
+#[derive(Clone, Debug)]
+pub enum BenchDiff<'a> {
+    Added(Vec<&'a Card>),
     Removed(Vec<usize>),
-    Changed(Vec<(usize, GPokemon<'a>)>),
+    Changed(Vec<(usize, Vec<PokemonDiff>)>),
 }
 
 // TODO: More diffs
+#[derive(Copy, Clone, Debug)]
 pub enum PokemonDiff {
     Health(i8),          // Add or sub health
     Status(StatusFlags), // Add or remove status, user must XOR with previous flags

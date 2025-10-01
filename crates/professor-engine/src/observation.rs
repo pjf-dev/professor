@@ -2,7 +2,7 @@ use crate::game_state::GPokemon;
 use professor_core::card::Card;
 
 /// Game state that is observable by player agents
-pub struct ObservableGameState<'a> {
+pub struct ObservedGameState<'a> {
     pub player_active: Option<&'a GPokemon<'a>>,
     pub opponent_active: Option<&'a GPokemon<'a>>,
     pub player_bench: &'a Vec<GPokemon<'a>>,

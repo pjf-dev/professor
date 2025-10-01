@@ -1,3 +1,5 @@
+use crate::game::PlayerID;
+use crate::observation::ObservedGameState;
 use professor_core::card::{Card, CardData, Energy, Pokemon, PokemonStage, StatusFlags, Trainer};
 use rand::seq::SliceRandom;
 
@@ -71,17 +73,80 @@ impl<'a> PlayerState<'a> {
     }
 
     pub fn find_basic_pokemon_in_hand(&self) -> Vec<u8> {
-        self
-            .hand
+        self.hand
             .iter()
             .enumerate()
             .filter_map(|(i, card)| {
                 if let CardData::Pokemon(pokemon) = &card.data
-                    && pokemon.stage == PokemonStage::Basic {
-                        return Some(i as u8);
+                    && pokemon.stage == PokemonStage::Basic
+                {
+                    return Some(i as u8);
                 }
                 None
             })
             .collect()
+    }
+
+    /// Performs initial draw and checks for basic Pokemon in hand
+    /// noting down each hand for which a mulligan occurred
+    pub fn init_draw_and_check(&mut self, rng: &mut impl rand::Rng) -> Vec<Vec<&'a Card>> {
+        let mut mulligans: Vec<Vec<&'a Card>> = Vec::new();
+        loop {
+            self.shuffle(rng);
+            // Draw 7 cards
+            self.draw(7);
+            // Check if hand has basic Pokemon
+            if !self.find_basic_pokemon_in_hand().is_empty() {
+                // No mulligan in hand
+                break;
+            } else {
+                let mulligan = self.hand.clone(); // Cloning a vec of references
+                // Move cards back to deck for reshuffle
+                self.deck.extend(self.hand.drain(0..7));
+                mulligans.push(mulligan);
+            }
+        }
+        mulligans
+    }
+}
+
+pub struct GameState<'a> {
+    pub player_state: [PlayerState<'a>; 2],
+    pub stadium: Option<&'a Card>, // Stadium card in play
+    pub turn: PlayerID,            // Indicates p1 turn (false, 0) or p2 turn (true, 1)
+    pub started: bool, // Indicates if game already started by performing initial actions (shuffle, draw, prize, etc)
+    pub ended: bool,
+}
+impl<'a> GameState<'a> {
+    pub fn new(p1_state: PlayerState<'a>, p2_state: PlayerState<'a>) -> Self {
+        Self {
+            player_state: [p1_state, p2_state],
+            stadium: None,
+            turn: PlayerID::P1, // Randomized in game setup() function
+            started: false,
+            ended: false,
+        }
+    }
+
+    pub(crate) fn observe(&'a self, pid: PlayerID) -> ObservedGameState<'a> {
+        let pid = pid as usize;
+        let opp = pid ^ 1; // 0 -> 1, 1 -> 0
+        let player_state = &self.player_state[pid];
+        let opponent_state = &self.player_state[opp];
+        ObservedGameState {
+            player_active: player_state.active_pokemon.as_ref(),
+            opponent_active: opponent_state.active_pokemon.as_ref(),
+            player_bench: &player_state.bench,
+            opponent_bench: &opponent_state.bench,
+            player_hand: &player_state.hand,
+            opponent_hand_count: opponent_state.hand.len() as u8, // hand len should never exceed 60 in theory
+            player_discard: &player_state.discard,
+            opponent_discard: &opponent_state.discard,
+            stadium: self.stadium,
+            played_energy: player_state.played_energy,
+            played_supporter: player_state.played_supporter,
+            played_stadium: player_state.played_stadium,
+            retreated: player_state.retreated,
+        }
     }
 }

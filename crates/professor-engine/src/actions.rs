@@ -124,13 +124,3 @@ pub struct AttackChoice {
     pub energy_cost: Vec<EnergyType>,
     pub damage: u16,
 }
-
-// Game phases to track what actions are available
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum GamePhase {
-    Setup,       // Initial Pokemon placement and prize card setup
-    TurnStart,   // Mandatory draw phase
-    MainPhase,   // Main gameplay actions
-    AttackPhase, // Attack selection and resolution
-    TurnEnd,     // End of turn cleanup
-}
