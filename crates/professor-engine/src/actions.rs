@@ -7,10 +7,12 @@ pub enum Action {
     Prize(Vec<u8>), // Index of prize cards to take
 
     // Pokemon actions
+    PlayStarterPokemon {
+        hand_index: u8,
+    },
     PlayBasicPokemon {
         hand_index: u8,
-        to_bench: bool,
-    }, // to_bench: false = active, true = bench
+    }, // Always plays to bench
     EvolvePokemon {
         hand_index: u8,
         target_pokemon: PokemonTarget,
@@ -66,9 +68,11 @@ pub enum ChoiceSpec {
     Prize(u8),
 
     // Pokemon choices
+    PlayStarterPokemon {
+        hand_indices: Vec<u8>,
+    },
     PlayBasicPokemon {
         hand_indices: Vec<u8>,
-        can_set_active: bool,
         bench_slots_available: u8,
     },
     EvolvePokemon {
