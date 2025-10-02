@@ -1,4 +1,3 @@
-use crate::game::PlayerID;
 use crate::observation::ObservedGameState;
 use professor_core::card::{Card, StatusFlags};
 
@@ -7,7 +6,7 @@ pub enum StepResult<'a> {
     Mulligan(&'a Vec<Vec<&'a Card>>), // Indicates opponent mulliganed and shows each hand that was mulliganed
     Success(Vec<Diff<'a>>),           // Diff'd game state
     Update(Vec<Diff<'a>>), // Simply indicates an update to the game state, usually in response to opponent action
-    End(Option<PlayerID>), // Player who won the game, None indicates draw
+    End(Option<bool>),     // bool indicating if the player won, None indicates draw
     Rejected,              // TODO: Add reason
 }
 
@@ -23,10 +22,31 @@ pub enum Diff<'a> {
     PlayerDiscard(CardVecDiff<'a>),
     OpponentDiscard(CardVecDiff<'a>),
     Stadium(Option<&'a Card>),
-    PlayedEnergy(bool),
-    PlayedSupporter(bool),
-    PlayedStadium(bool),
-    Retreated(bool),
+}
+impl<'a> Diff<'a> {
+    /// Sanitizes a Diff result to report updates to the other player
+    pub fn sanitize(&self) -> Diff<'a> {
+        match self {
+            Diff::None => Diff::None,
+            Diff::PlayerHand(card_diff) => {
+                let changed: i8 = match card_diff {
+                    CardVecDiff::Added(cards) => cards.len() as i8,
+                    CardVecDiff::Removed(cards) => -(cards.len() as i8),
+                };
+                Diff::OpponentHand(changed)
+            }
+            Diff::PlayerBench(card_diff) => Diff::OpponentBench(card_diff.clone()),
+            Diff::PlayerActive(card_diff) => Diff::OpponentActive(card_diff.clone()),
+            Diff::PlayerDiscard(card_diff) => Diff::OpponentDiscard(card_diff.clone()),
+            Diff::Stadium(card_diff) => Diff::Stadium(card_diff.clone()),
+            // Opponent Diffs explicitly set to none as they should've been reported in
+            // unsanitized form to the player whose action caused the initial diff
+            Diff::OpponentHand(_)
+            | Diff::OpponentBench(_)
+            | Diff::OpponentDiscard(_)
+            | Diff::OpponentActive(_) => Diff::None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]

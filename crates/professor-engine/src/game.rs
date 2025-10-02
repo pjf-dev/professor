@@ -12,17 +12,20 @@ pub enum PlayerID {
     P2 = 1,
 }
 impl PlayerID {
-    pub fn from_bool(b: bool) -> Self {
-        match b {
-            true => PlayerID::P1,
-            false => PlayerID::P2,
-        }
-    }
     pub fn from_u8(n: u8) -> Option<Self> {
         match n {
             0 => Some(PlayerID::P1),
             1 => Some(PlayerID::P2),
             _ => None,
+        }
+    }
+    /// Invert player ID
+    /// P1 -> P2
+    /// P2 -> P1
+    pub fn invert(&self) -> PlayerID {
+        match self {
+            PlayerID::P1 => PlayerID::P2,
+            PlayerID::P2 => PlayerID::P1,
         }
     }
 }
@@ -63,18 +66,32 @@ impl<'a, R: Rng> Game<'a, R> {
         self.setup();
 
         // Start game loop
-        while !self.state.ended {
+        loop {
             // This is literally the whole game loop
             // Get choices -> Agent decides -> Call step function -> Update agent w/ result -> Repeat
             let choices = self.get_choices();
-            let pid = self.state.turn as usize;
+            let turn = self.state.turn;
+            let pid = turn as usize;
+            let opp = pid ^ 1;
             let action = self.agents[pid].decide(choices);
-            let _result = self.step(action);
-
-            // todo: update agents w/ result -- need to sanitize results depending on player
+            let result = self.step(action);
+            match result {
+                StepResult::Init(_) | StepResult::Mulligan(_) // Should never be reported by game::step
+                | StepResult::Update(_) => {} // Only used for reporting to opponent agent
+                StepResult::Success(diff) => {
+                    let sanitized = diff.iter().map(|diff| diff.sanitize()).collect();
+                    self.agents[pid].update(StepResult::Success(diff));
+                    self.agents[opp].update(StepResult::Update(sanitized));
+                }
+                StepResult::End(winner) => {
+                    self.agents[pid].update(result);
+                    // need to flip since StepResult is in perspective of current player
+                    self.agents[opp].update(StepResult::End(winner.map(|winner| !winner)));
+                    return winner.map(|winner| if winner { turn } else { turn.invert() });
+                },
+                StepResult::Rejected => self.agents[pid].update(result), // Only update player agent whose action got rejected
+            }
         }
-
-        todo!()
     }
 
     /// ## Initialize game by:
@@ -91,7 +108,11 @@ impl<'a, R: Rng> Game<'a, R> {
             return false; // Maybe throw an error instead
         }
         // "Flip coin" deciding first player
-        self.state.turn = PlayerID::from_bool(self.rng.random::<bool>());
+        self.state.turn = if self.rng.random::<bool>() {
+            PlayerID::P1
+        } else {
+            PlayerID::P2
+        };
         // Initially shuffle and draw cards for both players, noting mulligans
         let p1_mulligans = self.state.player_state[0].init_draw_and_check(&mut self.rng);
         let p2_mulligans = self.state.player_state[1].init_draw_and_check(&mut self.rng);
