@@ -9,5 +9,5 @@ bitflags = "2.9.4"
 indexmap = "2.11.0"
 
 [features]
-default = ["bitcode"]
+default = []
 bitcode = ["dep:bitcode"]
