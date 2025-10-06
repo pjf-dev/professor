@@ -123,11 +123,11 @@ impl<'a, R: Rng> Game<'a, R> {
         let draws: isize = p1_mulligans.len() as isize - p2_mulligans.len() as isize;
 
         // Display mulliganed hands to both players
-        if p1_mulligans.len() > 0 {
+        if !p1_mulligans.is_empty() {
             self.agents[0].update(StepResult::Mulligan(&p1_mulligans));
             self.agents[1].update(StepResult::Mulligan(&p1_mulligans));
         }
-        if p2_mulligans.len() > 0 {
+        if !p2_mulligans.is_empty() {
             self.agents[1].update(StepResult::Mulligan(&p2_mulligans));
             self.agents[0].update(StepResult::Mulligan(&p2_mulligans));
         }
@@ -143,13 +143,10 @@ impl<'a, R: Rng> Game<'a, R> {
             let choice = vec![ChoiceSpec::Draw(draws)];
             loop {
                 let action = self.agents[pid].decide(&choice);
-                match action {
-                    Action::Draw(n) => {
-                        self.state.player_state[pid].draw(n);
-                        break;
-                    }
-                    _ => {} // continue looping until proper action is taken
-                }
+                if let Action::Draw(n) = action {
+                    self.state.player_state[pid].draw(n);
+                    break;
+                } // continue looping until proper action is taken
             }
         }
 
@@ -188,7 +185,7 @@ impl<'a, R: Rng> Game<'a, R> {
             }
             // choose benched (if available)
             let mut choices: Option<Vec<ChoiceSpec>> = None;
-            while basic_pokemon_indices.len() > 0 && player.bench.len() < 5 {
+            while !basic_pokemon_indices.is_empty() && player.bench.len() < 5 {
                 if choices.is_none() {
                     choices = Some(vec![
                         ChoiceSpec::PlayBasicPokemon {
@@ -198,7 +195,7 @@ impl<'a, R: Rng> Game<'a, R> {
                         ChoiceSpec::Pass, // can choose to not bench any
                     ]);
                 }
-                let action = agent.decide(&choices.as_ref().unwrap()); // Safe unwrap since we always set choices if none
+                let action = agent.decide(choices.as_ref().unwrap()); // Safe unwrap since we always set choices if none
                 match action {
                     Action::Pass => break, // do nothing and continue to next part of setup
                     Action::PlayBasicPokemon { hand_index } => {
@@ -755,26 +752,26 @@ impl<'a, R: Rng> Game<'a, R> {
         let mut valid_targets = Vec::new();
 
         for (hand_idx, card) in player.hand.iter().enumerate() {
-            if let CardData::Pokemon(pokemon) = &card.data {
-                if pokemon.stage != PokemonStage::Basic {
-                    if let Some(evolves_from) = &pokemon.evolves_from {
-                        // Check active Pokemon
-                        if let Some(active) = &player.active_pokemon {
-                            if active.base.name == *evolves_from && !active.evolved {
-                                evolution_cards.push(hand_idx as u8);
-                                valid_targets.push(PokemonTarget::Active);
-                            }
-                        }
+            if let CardData::Pokemon(pokemon) = &card.data
+                && pokemon.stage != PokemonStage::Basic
+                && let Some(evolves_from) = &pokemon.evolves_from
+            {
+                // Check active Pokemon
+                if let Some(active) = &player.active_pokemon
+                    && active.base.name == *evolves_from
+                    && !active.evolved
+                {
+                    evolution_cards.push(hand_idx as u8);
+                    valid_targets.push(PokemonTarget::Active);
+                }
 
-                        // Check bench Pokemon
-                        for (bench_idx, bench_pokemon) in player.bench.iter().enumerate() {
-                            if bench_pokemon.base.name == *evolves_from && !bench_pokemon.evolved {
-                                if !evolution_cards.contains(&(hand_idx as u8)) {
-                                    evolution_cards.push(hand_idx as u8);
-                                }
-                                valid_targets.push(PokemonTarget::Bench(bench_idx as u8));
-                            }
+                // Check bench Pokemon
+                for (bench_idx, bench_pokemon) in player.bench.iter().enumerate() {
+                    if bench_pokemon.base.name == *evolves_from && !bench_pokemon.evolved {
+                        if !evolution_cards.contains(&(hand_idx as u8)) {
+                            evolution_cards.push(hand_idx as u8);
                         }
+                        valid_targets.push(PokemonTarget::Bench(bench_idx as u8));
                     }
                 }
             }
@@ -875,10 +872,10 @@ impl<'a, R: Rng> Game<'a, R> {
         if !tool_indices.is_empty() {
             let mut valid_targets = Vec::new();
 
-            if let Some(active) = &player.active_pokemon {
-                if active.attached_tool.is_none() {
-                    valid_targets.push(PokemonTarget::Active);
-                }
+            if let Some(active) = &player.active_pokemon
+                && active.attached_tool.is_none()
+            {
+                valid_targets.push(PokemonTarget::Active);
             }
 
             for (i, bench_pokemon) in player.bench.iter().enumerate() {

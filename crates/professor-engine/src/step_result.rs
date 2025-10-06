@@ -39,7 +39,7 @@ impl<'a> Diff<'a> {
             Diff::PlayerBench(card_diff) => Diff::OpponentBench(card_diff.clone()),
             Diff::PlayerActive(card_diff) => Diff::OpponentActive(card_diff.clone()),
             Diff::PlayerDiscard(card_diff) => Diff::OpponentDiscard(card_diff.clone()),
-            Diff::Stadium(card_diff) => Diff::Stadium(card_diff.clone()),
+            Diff::Stadium(card_diff) => Diff::Stadium(*card_diff),
             // Opponent Diffs explicitly set to none as they should've been reported in
             // unsanitized form to the player whose action caused the initial diff
             Diff::OpponentHand(_)

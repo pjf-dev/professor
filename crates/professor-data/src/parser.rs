@@ -30,7 +30,7 @@ pub fn parse_value(raw_cards: Value) -> ParseResult<ParseData> {
     ))
 }
 
-pub fn parse(raw_cards: &Vec<Value>) -> ParseData {
+pub fn parse(raw_cards: &[Value]) -> ParseData {
     let mut errors: Vec<ParseError> = Vec::new();
     let cards = raw_cards
         .iter()
@@ -40,7 +40,7 @@ pub fn parse(raw_cards: &Vec<Value>) -> ParseData {
                     errors.push(err);
                     None
                 },
-                |card| Some(card),
+                Some,
             )
         })
         .collect::<Vec<Card>>();
@@ -121,7 +121,7 @@ fn parse_pokemon(card: &Map<String, Value>) -> ParseResult<Pokemon> {
     let r#type = get_arr(card, "types")?
         .first()
         .and_then(|t| t.as_str())
-        .and_then(|t| parse_energy_type(t))
+        .and_then(parse_energy_type)
         .ok_or(ParseError::InvalidCardData("types", "EnergyType"))?;
     let base_hp = get_u16(card, "hp")?;
     let evolves_from = card
@@ -140,7 +140,7 @@ fn parse_pokemon(card: &Map<String, Value>) -> ParseResult<Pokemon> {
         .and_then(|obj| obj.get("type"))
         .map(|v| {
             v.as_str()
-                .and_then(|s| parse_energy_type(s))
+                .and_then(parse_energy_type)
                 .ok_or(ParseError::InvalidCardData("weakness", "EnergyType"))
         })
         .transpose()?;
@@ -152,7 +152,7 @@ fn parse_pokemon(card: &Map<String, Value>) -> ParseResult<Pokemon> {
         .and_then(|obj| obj.get("type"))
         .map(|v| {
             v.as_str()
-                .and_then(|s| parse_energy_type(s))
+                .and_then(parse_energy_type)
                 .ok_or(ParseError::InvalidCardData("weakness", "EnergyType"))
         })
         .transpose()?;
@@ -214,8 +214,8 @@ fn parse_energy(card: &Map<String, Value>, name: &str) -> ParseResult<Energy> {
             "Basic" => Some(
                 name.split(' ')
                     .nth(1)
-                    .and_then(|s| parse_energy_type(s))
-                    .map(|t| Energy::Basic(t))
+                    .and_then(parse_energy_type)
+                    .map(Energy::Basic)
                     .ok_or(ParseError::InvalidCardData("name", "EnergyType")),
             ),
             "Special" => Some(Ok(Energy::Special(SpecialEnergy {}))),
