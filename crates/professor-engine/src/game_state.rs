@@ -4,12 +4,13 @@ use professor_core::card::{Card, CardData, Energy, Pokemon, PokemonStage, Status
 use rand::seq::SliceRandom;
 
 // Todo: Optimize fields (size)
+#[derive(Debug, Clone)]
 pub struct GPokemon<'a> {
     pub base: &'a Card,
-    pub base_pokemon: &'a Pokemon,
-    pub attached_energy: Vec<Energy>,
-    pub current_hp: u16,                // variable hp initialized to base_hp
-    pub attached_tool: Option<Trainer>, // Rework Trainer to Trainer(Tool) ??
+    pub base_pokemon: &'a Pokemon, // Provides quick access to underlying pokemon data
+    pub attached_energy: Vec<(&'a Card, &'a Energy)>, // Reference to energy Card and quick access to data
+    pub current_hp: u16,                              // variable hp initialized to base_hp
+    pub attached_tool: Option<(&'a Card, &'a Trainer)>, // Reference to tool card in CardDB and quick access to trainer data
     pub status_flags: StatusFlags,
     pub evolved: bool, // Stores if the card evolved this turn (can't evolve twice in one turn)
 }
@@ -85,6 +86,14 @@ impl<'a> PlayerState<'a> {
                 None
             })
             .collect()
+    }
+
+    /// Reset per-turn action flags
+    pub fn reset_turn_flags(&mut self) {
+        self.played_energy = false;
+        self.played_supporter = false;
+        self.played_stadium = false;
+        self.retreated = false;
     }
 
     /// Performs initial draw and checks for basic Pokemon in hand

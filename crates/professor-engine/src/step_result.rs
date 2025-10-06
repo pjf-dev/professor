@@ -1,5 +1,6 @@
+use crate::game_state::GPokemon;
 use crate::observation::ObservedGameState;
-use professor_core::card::{Card, StatusFlags};
+use professor_core::card::{Card, Energy, StatusFlags, Trainer};
 
 pub enum StepResult<'a> {
     Init(ObservedGameState<'a>),      // Initial game state
@@ -57,21 +58,24 @@ pub enum CardVecDiff<'a> {
 
 #[derive(Clone, Debug)]
 pub enum ActiveDiff<'a> {
-    Added(&'a Card),
+    Added(GPokemon<'a>),
     Retreated,
-    Changed(Vec<PokemonDiff>),
+    Changed(Vec<PokemonDiff<'a>>),
 }
 
 #[derive(Clone, Debug)]
 pub enum BenchDiff<'a> {
-    Added(Vec<&'a Card>),
-    Removed(Vec<usize>),
-    Changed(Vec<(usize, Vec<PokemonDiff>)>),
+    Added(GPokemon<'a>),
+    Removed(usize),
+    Changed(usize, Vec<PokemonDiff<'a>>),
 }
 
-// TODO: More diffs
-#[derive(Copy, Clone, Debug)]
-pub enum PokemonDiff {
-    Health(i8),          // Add or sub health
+#[derive(Clone, Debug)]
+pub enum PokemonDiff<'a> {
+    Health(i8),                             // Add or sub health
     Status(StatusFlags), // Add or remove status, user must XOR with previous flags
+    EnergyAttached((&'a Card, &'a Energy)), // Energy card attached
+    EnergyDetached(Vec<usize>), // Indices of energy cards detached
+    ToolAttached((&'a Card, &'a Trainer)), // Tool card attached
+    Evolved(&'a Card),   // Pokemon evolved to this card
 }
