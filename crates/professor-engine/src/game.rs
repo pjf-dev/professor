@@ -35,6 +35,7 @@ pub struct Game<'a, R: Rng> {
     rng: R,
     agents: [Box<dyn PlayerAgent>; 2],
     state: GameState<'a>,
+    choices: Vec<ChoiceSpec>,
 }
 
 impl<'a, R: Rng> Game<'a, R> {
@@ -52,6 +53,7 @@ impl<'a, R: Rng> Game<'a, R> {
             rng,
             agents: [p1.1, p2.1],
             state: GameState::new(p1_state, p2_state),
+            choices: Vec::new(),
         }
     }
 
@@ -69,11 +71,11 @@ impl<'a, R: Rng> Game<'a, R> {
         loop {
             // This is literally the whole game loop
             // Get choices -> Agent decides -> Call step function -> Update agent w/ result -> Repeat
-            let choices = self.get_choices();
+            self.choices = self.get_choices(); // Save for later checking
             let turn = self.state.turn;
             let pid = turn as usize;
             let opp = pid ^ 1;
-            let action = self.agents[pid].decide(choices);
+            let action = self.agents[pid].decide(&self.choices);
             let result = self.step(action);
             match result {
                 StepResult::Init(_) | StepResult::Mulligan(_) // Should never be reported by game::step
@@ -138,9 +140,9 @@ impl<'a, R: Rng> Game<'a, R> {
                 pid = 1;
                 draws
             } as u8;
+            let choice = vec![ChoiceSpec::Draw(draws)];
             loop {
-                let choice = ChoiceSpec::Draw(draws);
-                let action = self.agents[pid].decide(vec![choice]);
+                let action = self.agents[pid].decide(&choice);
                 match action {
                     Action::Draw(n) => {
                         self.state.player_state[pid].draw(n);
@@ -161,12 +163,12 @@ impl<'a, R: Rng> Game<'a, R> {
         for (i, agent) in self.agents.iter_mut().enumerate() {
             let player = &mut self.state.player_state[i];
             let mut basic_pokemon_indices = player.find_basic_pokemon_in_hand(); // Never empty due to initial draw check
+            let choice = vec![ChoiceSpec::PlayStarterPokemon {
+                hand_indices: basic_pokemon_indices.clone(),
+            }];
             loop {
                 // Loop until valid choice is made
-                let choice = ChoiceSpec::PlayStarterPokemon {
-                    hand_indices: basic_pokemon_indices.clone(),
-                };
-                let action = agent.decide(vec![choice]);
+                let action = agent.decide(&choice);
                 if let Action::PlayStarterPokemon { hand_index } = action
                     && basic_pokemon_indices.contains(&hand_index)
                 {
@@ -185,15 +187,18 @@ impl<'a, R: Rng> Game<'a, R> {
                 }
             }
             // choose benched (if available)
+            let mut choices: Option<Vec<ChoiceSpec>> = None;
             while basic_pokemon_indices.len() > 0 && player.bench.len() < 5 {
-                let choices = vec![
-                    ChoiceSpec::PlayBasicPokemon {
-                        hand_indices: basic_pokemon_indices.clone(),
-                        bench_slots_available: (5 - player.bench.len()) as u8,
-                    },
-                    ChoiceSpec::Pass, // can choose to not bench any
-                ];
-                let action = agent.decide(choices);
+                if choices.is_none() {
+                    choices = Some(vec![
+                        ChoiceSpec::PlayBasicPokemon {
+                            hand_indices: basic_pokemon_indices.clone(),
+                            bench_slots_available: (5 - player.bench.len()) as u8,
+                        },
+                        ChoiceSpec::Pass, // can choose to not bench any
+                    ]);
+                }
+                let action = agent.decide(&choices.as_ref().unwrap()); // Safe unwrap since we always set choices if none
                 match action {
                     Action::Pass => break, // do nothing and continue to next part of setup
                     Action::PlayBasicPokemon { hand_index } => {
@@ -206,6 +211,7 @@ impl<'a, R: Rng> Game<'a, R> {
                         agent.update(StepResult::Success(vec![Diff::PlayerActive(
                             ActiveDiff::Added(base),
                         )]));
+                        choices = None;
                     }
                     _ => continue, // Continue looping
                 }
