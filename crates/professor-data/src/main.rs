@@ -27,7 +27,7 @@ struct BuildArgs {
     output: PathBuf,
     #[arg(short, long)]
     force: bool,
-    #[arg(short, long, default_value_t = true)]
+    #[arg(short, long)]
     test: bool,
 }
 
