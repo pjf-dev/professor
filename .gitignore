@@ -1,2 +1,8 @@
+# Build Directories
 **/target/
+
+# IDE Files
 .idea/
+
+# MacOS Files
+.DS_Store
