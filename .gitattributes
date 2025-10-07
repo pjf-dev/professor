@@ -1,0 +1,5 @@
+# Avoid large diffs with image files
+*.svg binary
+*.png binary
+# Mark files in docs directory as documentation
+docs/** linguist-documentation

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/professor-core", "crates/professor-data", "crates/professor-engine"]
+members = ["crates/professor-core", "crates/professor-data", "crates/professor-engine", "crates/professor-client-gui"]
 
 [profile.dev]
 debug = 0
@@ -12,6 +12,6 @@ panic = "abort"
 
 [workspace.dependencies]
 thiserror = "2"
-#serde = { version = "1.0"}
+serde = { version = "1.0"}
 serde_json = { version = "1.0"}
 bitcode = { version = "0.6.7" }
