@@ -4,13 +4,13 @@ use egui::{Pos2, Vec2, ViewportCommand};
 #[serde(default)]
 pub struct TemplateApp {
     #[serde(skip)]
-    sized: bool,
+    window_size: Option<egui::Vec2>,
 }
 
 impl Default for TemplateApp {
     fn default() -> Self {
         Self {
-            sized: false,
+            window_size: None,
         }
     }
 }
@@ -34,7 +34,7 @@ impl TemplateApp {
 impl eframe::App for TemplateApp {
     /// Called each time the UI needs repainting, which may be many times per second
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if !self.sized {
+        if self.window_size.is_none() {
             let monitor_size = ctx.input(|i| i.viewport().monitor_size.unwrap());
             // println!("monitor_size: {:?}", monitor_size);
             let window_size = monitor_size * Vec2::new(5.0/9.0, 0.5);
@@ -49,16 +49,33 @@ impl eframe::App for TemplateApp {
                 monitor_size.y * (1.0/6.0)
             );
             ctx.send_viewport_cmd(ViewportCommand::OuterPosition(pos));
-            self.sized = true;
+            self.window_size = Some(window_size);
         }
+
+        // P1 Deck
+        egui::SidePanel::left("left_panel").show(ctx, |ui| {
+            ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT).with_cross_align(egui::Align::BOTTOM), |ui| {
+                // Deck list
+
+            })
+        });
 
         egui::CentralPanel::default().show(ctx, |ui| {
             // The central panel the region left after adding TopPanel's and SidePanel's
-            ui.heading("PTCG Professor");
+
+
+            ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                ui.add_space((2.0/15.0) * self.window_size.unwrap().y);
+                ui.heading("PTCG Professor");
+            });
 
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 egui::warn_if_debug_build(ui);
             });
+        });
+
+        egui::SidePanel::right("right_panel").show(ctx, |ui| {
+
         });
     }
 

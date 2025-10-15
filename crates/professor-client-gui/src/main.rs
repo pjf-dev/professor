@@ -8,6 +8,9 @@ use winit::event_loop::{ControlFlow, EventLoop};
 fn main() -> eframe::Result {
     env_logger::init(); // Log to stderr (if you run with `RUST_LOG=debug`).
 
+    let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
+    event_loop.set_control_flow(ControlFlow::Wait);
+
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(
@@ -17,9 +20,6 @@ fn main() -> eframe::Result {
             ),
         ..Default::default()
     };
-
-    let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
-    event_loop.set_control_flow(ControlFlow::Wait);
 
     let mut app = eframe::create_native(
         "PTCG Professor",
