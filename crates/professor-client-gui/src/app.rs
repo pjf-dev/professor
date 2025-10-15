@@ -1,4 +1,4 @@
-use egui::{Vec2, ViewportCommand};
+use egui::{Pos2, Vec2, ViewportCommand};
 
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(default)]
@@ -42,11 +42,13 @@ impl eframe::App for TemplateApp {
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(window_size));
             ctx.send_viewport_cmd(ViewportCommand::MaxInnerSize(window_size));
             ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(window_size));
-            // ctx.send_viewport_cmd(ViewportCommand::Resizable(false));
+            ctx.send_viewport_cmd(ViewportCommand::Resizable(false));
             // ctx.send_viewport_cmd(ViewportCommand::Visible(true));
-            // Todo: Figure out and fix
-            ctx.send_viewport_cmd(ViewportCommand::center_on_screen(&ctx).unwrap());
-            // ctx.send_viewport_cmd(ViewportCommand::OuterPosition((monitor_size * Vec2::new(0.23,1.0/9.0)).to_pos2()));
+            let pos = Pos2::new(
+                (monitor_size.x - window_size.x) / 2.0, // Compute centered X position
+                monitor_size.y * (1.0/6.0)
+            );
+            ctx.send_viewport_cmd(ViewportCommand::OuterPosition(pos));
             self.sized = true;
         }
 
