@@ -1,10 +1,17 @@
+use egui::{Vec2, ViewportCommand};
+
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(default)]
-pub struct TemplateApp {}
+pub struct TemplateApp {
+    #[serde(skip)]
+    sized: bool,
+}
 
 impl Default for TemplateApp {
     fn default() -> Self {
-        Self {}
+        Self {
+            sized: false,
+        }
     }
 }
 
@@ -27,6 +34,22 @@ impl TemplateApp {
 impl eframe::App for TemplateApp {
     /// Called each time the UI needs repainting, which may be many times per second
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if !self.sized {
+            let monitor_size = ctx.input(|i| i.viewport().monitor_size.unwrap());
+            // println!("monitor_size: {:?}", monitor_size);
+            let window_size = monitor_size * Vec2::new(5.0/9.0, 0.5);
+            // println!("window_size: {:?}", window_size);
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(window_size));
+            ctx.send_viewport_cmd(ViewportCommand::MaxInnerSize(window_size));
+            ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(window_size));
+            // ctx.send_viewport_cmd(ViewportCommand::Resizable(false));
+            // ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+            // Todo: Figure out and fix
+            ctx.send_viewport_cmd(ViewportCommand::center_on_screen(&ctx).unwrap());
+            // ctx.send_viewport_cmd(ViewportCommand::OuterPosition((monitor_size * Vec2::new(0.23,1.0/9.0)).to_pos2()));
+            self.sized = true;
+        }
+
         egui::CentralPanel::default().show(ctx, |ui| {
             // The central panel the region left after adding TopPanel's and SidePanel's
             ui.heading("PTCG Professor");
