@@ -1,4 +1,4 @@
-use egui::{Margin, Pos2, Vec2, ViewportCommand};
+use egui::{Margin, Pos2, RichText, Vec2, ViewportCommand};
 
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(default)]
@@ -65,6 +65,7 @@ impl eframe::App for TemplateApp {
         // Calculate some standard sizes early
         let side_size = window_size.x * 0.25;
 
+        let y_xxs = window_size.y * (1.0 / 60.0);
         let y_sm = window_size.y * (1.0 / 15.0);
         let y_md = window_size.y * (2.0 / 15.0);
 
@@ -80,7 +81,23 @@ impl eframe::App for TemplateApp {
             .resizable(false)
             .show_separator_line(false)
             .show(ctx, |ui| {
-                egui::warn_if_debug_build(ui);
+                #[cfg(debug_assertions)]
+                {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new("⚠ Debug build ⚠")
+                                .small()
+                                .color(ui.visuals().warn_fg_color),
+                        )
+                        .sense(egui::Sense::click()),
+                    )
+                    .context_menu(|ui| {
+                        if ui.add(egui::Button::new("Open Game Window")).clicked() {
+                            // Launch game window
+                        }
+                    });
+                }
+
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
                     // egui::warn_if_debug_build(ui);
                     ui.add_space(y_sm);
@@ -88,7 +105,10 @@ impl eframe::App for TemplateApp {
                         Vec2::new(deck_x, deck_y),
                         egui::TextEdit::multiline(&mut self.p1_deck),
                     );
-                    ui.add(egui::Label::new(egui::RichText::new("Player 1 Deck").size(text_sm)));
+                    ui.add_space(y_xxs);
+                    ui.add(egui::Label::new(
+                        egui::RichText::new("Player 1 Deck").size(text_sm),
+                    ));
                 });
             });
 
@@ -98,14 +118,17 @@ impl eframe::App for TemplateApp {
             .resizable(false)
             .show_separator_line(false)
             .show(ctx, |ui| {
-               ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                   ui.add_space(y_sm);
-                   ui.add_sized(
-                       Vec2::new(deck_x, deck_y),
-                       egui::TextEdit::multiline(&mut self.p2_deck),
-                   );
-                   ui.add(egui::Label::new(egui::RichText::new("Player 2 Deck").size(text_sm)));
-               });
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+                    ui.add_space(y_sm);
+                    ui.add_sized(
+                        Vec2::new(deck_x, deck_y),
+                        egui::TextEdit::multiline(&mut self.p2_deck),
+                    );
+                    ui.add_space(y_xxs);
+                    ui.add(egui::Label::new(
+                        egui::RichText::new("Player 2 Deck").size(text_sm),
+                    ));
+                });
             });
 
         // Central Section
@@ -121,7 +144,7 @@ impl eframe::App for TemplateApp {
 
                 ui.add_sized(
                     Vec2::new(window_size.x / 6.0, y_sm),
-                    egui::Button::new(egui::RichText::new("Play").size(text_sm))
+                    egui::Button::new(egui::RichText::new("Play").size(text_sm)),
                 );
             });
         });
