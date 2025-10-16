@@ -61,63 +61,69 @@ impl eframe::App for TemplateApp {
         }
 
         let window_size = ctx.viewport_rect().size();
+
+        // Calculate some standard sizes early
+        let side_size = window_size.x * 0.25;
+
+        let y_sm = window_size.y * (1.0 / 15.0);
+        let y_md = window_size.y * (2.0 / 15.0);
+
+        let text_sm = window_size.y * (0.8 / 15.0);
+        let text_md = window_size.y * (1.8 / 15.0);
+
+        let deck_x = window_size.x * (17.0 / 96.0);
+        let deck_y = window_size.y * (2.0 / 5.0);
+
+        // Left panel | P2 Deck
+        egui::SidePanel::left("left_panel")
+            .exact_width(side_size)
+            .resizable(false)
+            .show_separator_line(false)
+            .show(ctx, |ui| {
+                egui::warn_if_debug_build(ui);
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+                    // egui::warn_if_debug_build(ui);
+                    ui.add_space(y_sm);
+                    ui.add_sized(
+                        Vec2::new(deck_x, deck_y),
+                        egui::TextEdit::multiline(&mut self.p1_deck),
+                    );
+                    ui.add(egui::Label::new(egui::RichText::new("Player 1 Deck").size(text_sm)));
+                });
+            });
+
+        // Right panel | P2 Deck
+        egui::SidePanel::right("right_panel")
+            .exact_width(window_size.x * 0.25)
+            .resizable(false)
+            .show_separator_line(false)
+            .show(ctx, |ui| {
+               ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+                   ui.add_space(y_sm);
+                   ui.add_sized(
+                       Vec2::new(deck_x, deck_y),
+                       egui::TextEdit::multiline(&mut self.p2_deck),
+                   );
+                   ui.add(egui::Label::new(egui::RichText::new("Player 2 Deck").size(text_sm)));
+               });
+            });
+
+        // Central Section
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::LEFT), |ui| {
-                // P1 Deck
-                ui.allocate_ui_with_layout(
-                    Vec2::new(window_size.x * 0.25, window_size.y),
-                    egui::Layout::bottom_up(egui::Align::Center),
-                    |ui| {
-                        ui.add_space(window_size.y * (1.0 / 15.0));
-                        ui.add_sized(
-                            Vec2::new(window_size.x * (17.0 / 96.0), window_size.y * (2.0 / 5.0)),
-                            egui::TextEdit::multiline(&mut self.p1_deck),
-                        );
-                        ui.add_sized(
-                            Vec2::new(window_size.x * (17.0 / 96.0), window_size.y * (1.0 / 15.0)),
-                            egui::Label::new(egui::RichText::new("Player 1 Deck").heading()),
-                        );
-                    },
+            ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                ui.add_space(y_md);
+                ui.add_sized(
+                    Vec2::new(window_size.x / 2.0, y_md),
+                    egui::Label::new(egui::RichText::new("PTCG Professor").size(text_md)),
                 );
 
-                ui.separator();
+                ui.add_space(window_size.y * (8.0 / 15.0));
 
-                // Central Section
-                ui.allocate_ui_with_layout(
-                    Vec2::new(window_size.x * 0.5, window_size.y),
-                    egui::Layout::top_down(egui::Align::Center),
-                    |ui| {
-                        let y_size = window_size.y * (2.0 / 15.0);
-                        ui.add_space(y_size);
-                        ui.add_sized(
-                            Vec2::new(window_size.x / 2.0, y_size),
-                            egui::Label::new(egui::RichText::new("PTCG Professor")),
-                        );
-                    },
-                );
-
-                ui.separator();
-
-                // P2 Deck
-                ui.allocate_ui_with_layout(
-                    Vec2::new(window_size.x * 0.25, window_size.y),
-                    egui::Layout::bottom_up(egui::Align::Center),
-                    |ui| {
-                        ui.add_space(window_size.y * (1.0 / 15.0));
-                        ui.add_sized(
-                            Vec2::new(window_size.x * (17.0 / 96.0), window_size.y * (2.0 / 5.0)),
-                            egui::TextEdit::multiline(&mut self.p2_deck),
-                        );
-                        ui.add_sized(
-                            Vec2::new(window_size.x * (17.0 / 96.0), window_size.y * (1.0 / 15.0)),
-                            egui::Label::new(egui::RichText::new("Player 2 Deck").heading()),
-                        );
-                    },
+                ui.add_sized(
+                    Vec2::new(window_size.x / 6.0, y_sm),
+                    egui::Button::new(egui::RichText::new("Play").size(text_sm))
                 );
             });
-            // ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-            //     egui::warn_if_debug_build(ui);
-            // });
         });
     }
 
