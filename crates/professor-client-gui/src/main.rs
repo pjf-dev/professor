@@ -3,8 +3,7 @@
 use eframe::UserEvent;
 use winit::event_loop::{ControlFlow, EventLoop};
 
-// When compiling natively:
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(target_family = "windows", target_os = "linux", target_os = "macos"))]
 fn main() -> eframe::Result {
     env_logger::init(); // Log to stderr (if you run with `RUST_LOG=debug`).
 
@@ -33,7 +32,14 @@ fn main() -> eframe::Result {
     Ok(())
 }
 
+#[cfg(any(target_os = "ios", target_os = "android"))]
+fn main() -> eframe::Result {
+    // TODO: Support mobile
+    compile_error!("wasm32 unsupported at this time")
+}
+
 #[cfg(target_arch = "wasm32")]
 fn main() {
+    // TODO: Support wasm
     compile_error!("wasm32 unsupported at this time")
 }
