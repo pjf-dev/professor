@@ -17,6 +17,8 @@ fn main() -> eframe::Result {
             .with_min_inner_size(window_size)
             .with_inner_size(window_size)
             .with_max_inner_size(window_size)
+            .with_maximize_button(false)
+            .with_window_type(egui::X11WindowType::Normal)
             .with_icon(
                 // NOTE: Adding an icon is optional
                 eframe::icon_data::from_png_bytes(&include_bytes!("../assets/icon-256.png")[..])
