@@ -31,7 +31,7 @@ fn main() -> eframe::Result {
     let mut app = eframe::create_native(
         "PTCG Professor",
         native_options,
-        Box::new(|cc| Ok(Box::new(professor_client_gui::TemplateApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(professor_client_gui::App::new(cc)))),
         &event_loop,
     );
 

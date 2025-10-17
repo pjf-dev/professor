@@ -1,2 +1,8 @@
 mod app;
-pub use app::TemplateApp;
+mod game_window;
+mod setup_window;
+
+pub(crate) use game_window::GameWindow;
+pub(crate) use setup_window::SetupWindow;
+
+pub use app::App;
