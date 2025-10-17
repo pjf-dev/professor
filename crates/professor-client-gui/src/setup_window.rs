@@ -31,7 +31,7 @@ impl SetupWindow {
         if !self.sized {
             let monitor_size = ctx.input(|i| i.viewport().monitor_size.unwrap());
             // println!("monitor_size: {:?}", monitor_size);
-            let window_size = monitor_size * Vec2::new(5.0 / 9.0, 0.5);
+            let window_size = Vec2::new(monitor_size.x * 0.5, monitor_size.y * (5.0 / 9.0));
             // println!("window_size: {:?}", window_size);
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(window_size));
             ctx.send_viewport_cmd(ViewportCommand::MaxInnerSize(window_size));
@@ -55,8 +55,8 @@ impl SetupWindow {
         let y_sm = window_size.y * (1.0 / 15.0);
         let y_md = window_size.y * (2.0 / 15.0);
 
-        let text_sm = window_size.y * (0.8 / 15.0);
-        let text_md = window_size.y * (1.8 / 15.0);
+        let text_sm = window_size.y * (0.7 / 15.0);
+        let text_md = window_size.y * (1.7 / 15.0);
 
         let deck_x = window_size.x * (17.0 / 96.0);
         let deck_y = window_size.y * (2.0 / 5.0);
