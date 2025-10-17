@@ -3,13 +3,13 @@ use egui::{Margin, Vec2};
 
 pub enum AppWindow {
     Setup(SetupWindow),
-    Game(GameWindow),
+    _Game(GameWindow),
 }
 impl AppWindow {
     pub fn update(&mut self, ctx: &egui::Context) {
         match self {
             AppWindow::Setup(setup_window) => setup_window.update(ctx),
-            AppWindow::Game(game_window) => game_window.update(ctx),
+            AppWindow::_Game(game_window) => game_window.update(ctx),
         }
     }
 }
@@ -29,6 +29,8 @@ impl App {
             style.spacing.item_spacing = Vec2::ZERO;
             style.spacing.window_margin = Margin::ZERO;
         });
+
+        egui_extras::install_image_loaders(&cc.egui_ctx);
 
         // Load previous app state (if any).
         // Note that you must enable the `persistence` feature for this to work.
