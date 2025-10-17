@@ -1,3 +1,4 @@
+use crate::GameWindow;
 use eframe::emath::{Pos2, Vec2};
 use egui::{RichText, ViewportCommand};
 
@@ -9,6 +10,9 @@ pub struct SetupWindow {
     sized: bool,
     p1_deck: String,
     p2_deck: String,
+    #[cfg(debug_assertions)]
+    #[serde(skip)]
+    debug_game_window: Option<GameWindow>,
 }
 
 impl Default for SetupWindow {
@@ -17,6 +21,7 @@ impl Default for SetupWindow {
             sized: false,
             p1_deck: String::new(),
             p2_deck: String::new(),
+            debug_game_window: None,
         }
     }
 }
@@ -74,7 +79,7 @@ impl SetupWindow {
                     )
                     .context_menu(|ui| {
                         if ui.add(egui::Button::new("Open Game Window")).clicked() {
-                            // Launch game window in new viewport
+                            self.debug_game_window = Some(GameWindow::new());
                         }
                     });
                 }
@@ -129,5 +134,35 @@ impl SetupWindow {
                 );
             });
         });
+
+        // Render debug game window
+        #[cfg(debug_assertions)]
+        {
+            if self.debug_game_window.is_some() {
+                ctx.show_viewport_immediate(
+                    egui::ViewportId::from_hash_of("debug_game_window"),
+                    egui::ViewportBuilder::default()
+                        .with_title("PTCG Professor | Debug Game")
+                        .with_inner_size([640.0, 960.0])
+                        .with_min_inner_size([640.0, 960.0]),
+                    |ctx, class| {
+                        assert!(
+                            class == egui::ViewportClass::Immediate,
+                            "This egui backend doesn't support multiple viewports"
+                        );
+
+                        self.debug_game_window.as_mut().unwrap().update(ctx);
+
+                        if ctx.input(|i| i.viewport().close_requested()) {
+                            self.debug_game_window = None;
+                            ctx.send_viewport_cmd_to(
+                                ctx.parent_viewport_id(),
+                                egui::ViewportCommand::Focus,
+                            );
+                        }
+                    },
+                );
+            }
+        }
     }
 }
