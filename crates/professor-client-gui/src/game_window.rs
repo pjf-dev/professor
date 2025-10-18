@@ -1,6 +1,6 @@
+use crate::widgets::HalfType;
 use eframe::emath::{Pos2, Vec2};
 use egui::ViewportCommand;
-use std::f32::consts::PI;
 
 // Game window state
 pub struct GameWindow {
@@ -27,21 +27,22 @@ impl GameWindow {
             ctx.send_viewport_cmd(ViewportCommand::OuterPosition(pos));
             self.sized = true;
         }
+        let style = ctx.style();
 
-        let window_size = ctx.viewport_rect().size();
-
-        egui::TopBottomPanel::bottom("player")
-            .exact_height(window_size.y * 0.5)
-            .resizable(false)
-            .show_separator_line(true)
-            .show(ctx, |ui| ui.add(crate::widgets::BoardHalf::new("player")));
-        // TODO: Fix spacing
-        egui::TopBottomPanel::top("opponent")
-            .exact_height(window_size.y * 0.5)
-            .resizable(false)
-            .show_separator_line(true)
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(style.visuals.window_fill))
             .show(ctx, |ui| {
-                ui.add(crate::widgets::BoardHalf::new("opponent").rotate(PI));
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+                    ui.add_sized(
+                        Vec2::new(ui.available_width(), ui.available_height() * 0.5),
+                        crate::widgets::BoardHalf::new(HalfType::Player),
+                    );
+                    ui.separator();
+                    ui.add_sized(
+                        Vec2::new(ui.available_width(), ui.available_height()),
+                        crate::widgets::BoardHalf::new(HalfType::Opponent),
+                    );
+                });
             });
     }
 }

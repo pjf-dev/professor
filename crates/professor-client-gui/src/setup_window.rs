@@ -61,11 +61,14 @@ impl SetupWindow {
         let deck_x = window_size.x * (17.0 / 96.0);
         let deck_y = window_size.y * (2.0 / 5.0);
 
+        let style = ctx.style();
+
         // Left panel | P2 Deck
         egui::SidePanel::left("left_panel")
             .exact_width(side_size)
             .resizable(false)
             .show_separator_line(false)
+            .frame(egui::Frame::new().fill(style.visuals.window_fill))
             .show(ctx, |ui| {
                 #[cfg(debug_assertions)]
                 {
@@ -103,6 +106,7 @@ impl SetupWindow {
             .exact_width(window_size.x * 0.25)
             .resizable(false)
             .show_separator_line(false)
+            .frame(egui::Frame::new().fill(style.visuals.window_fill))
             .show(ctx, |ui| {
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
                     ui.add_space(y_sm);
@@ -118,22 +122,24 @@ impl SetupWindow {
             });
 
         // Central Section
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
-                ui.add_space(y_md);
-                ui.add_sized(
-                    Vec2::new(window_size.x / 2.0, y_md),
-                    egui::Label::new(egui::RichText::new("PTCG Professor").size(text_md)),
-                );
+        egui::CentralPanel::default()
+            // .frame((egui::Frame::default().inner_margin(0.0)))
+            .show(ctx, |ui| {
+                ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                    ui.add_space(y_md);
+                    ui.add_sized(
+                        Vec2::new(window_size.x / 2.0, y_md),
+                        egui::Label::new(egui::RichText::new("PTCG Professor").size(text_md)),
+                    );
 
-                ui.add_space(window_size.y * (8.0 / 15.0));
+                    ui.add_space(window_size.y * (8.0 / 15.0));
 
-                ui.add_sized(
-                    Vec2::new(window_size.x / 6.0, y_sm),
-                    egui::Button::new(egui::RichText::new("Play").size(text_sm)),
-                );
+                    ui.add_sized(
+                        Vec2::new(window_size.x / 6.0, y_sm),
+                        egui::Button::new(egui::RichText::new("Play").size(text_sm)),
+                    );
+                });
             });
-        });
 
         // Render debug game window
         #[cfg(debug_assertions)]
