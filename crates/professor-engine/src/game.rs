@@ -2,33 +2,8 @@ use crate::actions::{Action, AttackChoice, ChoiceSpec, PokemonTarget};
 use crate::agent::PlayerAgent;
 use crate::game_state::{GPokemon, GameState, PlayerState};
 use crate::step_result::{ActiveDiff, BenchDiff, CardVecDiff, Diff, PokemonDiff, StepResult};
-use professor_core::CardDB;
-use professor_core::card::{Card, CardData, PokemonStage, StatusFlags};
+use professor_core::{Card, CardDB, CardData, PlayerID, PokemonStage, StatusFlags};
 use rand::Rng;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PlayerID {
-    P1 = 0,
-    P2 = 1,
-}
-impl PlayerID {
-    pub fn from_u8(n: u8) -> Option<Self> {
-        match n {
-            0 => Some(PlayerID::P1),
-            1 => Some(PlayerID::P2),
-            _ => None,
-        }
-    }
-    /// Invert player ID
-    /// P1 -> P2
-    /// P2 -> P1
-    pub fn invert(&self) -> PlayerID {
-        match self {
-            PlayerID::P1 => PlayerID::P2,
-            PlayerID::P2 => PlayerID::P1,
-        }
-    }
-}
 
 pub struct Game<'a, R: Rng> {
     _card_db: &'a CardDB,
@@ -389,7 +364,7 @@ impl<'a, R: Rng> Game<'a, R> {
                             hand_index as usize,
                         ])));
 
-                        let pokemon_diff = vec![PokemonDiff::EnergyAttached((card, energy))];
+                        let pokemon_diff = vec![PokemonDiff::EnergyAttached((card, &energy))];
                         match target_spec {
                             PokemonTarget::Active => {
                                 diffs.push(Diff::PlayerActive(ActiveDiff::Changed(pokemon_diff)));
@@ -422,13 +397,13 @@ impl<'a, R: Rng> Game<'a, R> {
                 // Set played flag
                 if let CardData::Trainer(trainer) = &card.data {
                     match trainer.r#type {
-                        professor_core::card::TrainerType::Supporter => {
+                        professor_core::TrainerType::Supporter => {
                             if player.played_supporter {
                                 return StepResult::Rejected;
                             }
                             player.played_supporter = true;
                         }
-                        professor_core::card::TrainerType::Stadium => {
+                        professor_core::TrainerType::Stadium => {
                             if player.played_stadium {
                                 return StepResult::Rejected;
                             }
@@ -480,7 +455,7 @@ impl<'a, R: Rng> Game<'a, R> {
                             hand_index as usize,
                         ])));
 
-                        let pokemon_diff = vec![PokemonDiff::ToolAttached((card, trainer))];
+                        let pokemon_diff = vec![PokemonDiff::ToolAttached((card, &trainer))];
                         match target_spec {
                             PokemonTarget::Active => {
                                 diffs.push(Diff::PlayerActive(ActiveDiff::Changed(pokemon_diff)));
@@ -835,18 +810,18 @@ impl<'a, R: Rng> Game<'a, R> {
         for (i, card) in player.hand.iter().enumerate() {
             if let CardData::Trainer(trainer) = &card.data {
                 match trainer.r#type {
-                    professor_core::card::TrainerType::Item => item_indices.push(i as u8),
-                    professor_core::card::TrainerType::Supporter => {
+                    professor_core::TrainerType::Item => item_indices.push(i as u8),
+                    professor_core::TrainerType::Supporter => {
                         if !player.played_supporter {
                             supporter_indices.push(i as u8);
                         }
                     }
-                    professor_core::card::TrainerType::Stadium => {
+                    professor_core::TrainerType::Stadium => {
                         if !player.played_stadium {
                             stadium_indices.push(i as u8);
                         }
                     }
-                    professor_core::card::TrainerType::Tool => tool_indices.push(i as u8),
+                    professor_core::TrainerType::Tool => tool_indices.push(i as u8),
                 }
             }
         }
@@ -899,8 +874,7 @@ impl<'a, R: Rng> Game<'a, R> {
         if let Some(active_pokemon) = &player.active_pokemon {
             // Check if Pokemon can retreat (not asleep or paralyzed)
             if !active_pokemon.status_flags.contains(
-                professor_core::card::StatusFlags::Asleep
-                    | professor_core::card::StatusFlags::Paralyzed,
+                professor_core::StatusFlags::Asleep | professor_core::StatusFlags::Paralyzed,
             ) {
                 let retreat_cost = active_pokemon.base_pokemon.retreat_cost;
                 let available_energy = active_pokemon.attached_energy.len() as u8;

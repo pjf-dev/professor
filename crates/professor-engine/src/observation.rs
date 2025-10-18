@@ -1,5 +1,5 @@
 use crate::game_state::GPokemon;
-use professor_core::card::Card;
+use professor_core::Card;
 
 /// Game state that is observable by player agents
 pub struct ObservedGameState<'a> {

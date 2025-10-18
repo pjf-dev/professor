@@ -1,6 +1,7 @@
-use crate::game::PlayerID;
 use crate::observation::ObservedGameState;
-use professor_core::card::{Card, CardData, Energy, Pokemon, PokemonStage, StatusFlags, Trainer};
+use professor_core::{
+    Card, CardData, Energy, PlayerID, Pokemon, PokemonStage, StatusFlags, Trainer,
+};
 use rand::seq::SliceRandom;
 
 // Todo: Optimize fields (size)
