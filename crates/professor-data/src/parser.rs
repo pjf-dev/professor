@@ -1,7 +1,6 @@
-use professor_core::CardDB;
-use professor_core::card::{
-    Card, CardData, Energy, EnergyType, Pokemon, PokemonAttribute, PokemonStage, SpecialEnergy,
-    Trainer, TrainerAttribute, TrainerType,
+use professor_core::{
+    Card, CardDB, CardData, Energy, EnergyType, Pokemon, PokemonAttribute, PokemonStage,
+    SpecialEnergy, Trainer, TrainerAttribute, TrainerType,
 };
 use serde_json::{Map, Value};
 use thiserror::Error;

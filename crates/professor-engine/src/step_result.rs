@@ -1,6 +1,6 @@
 use crate::game_state::GPokemon;
 use crate::observation::ObservedGameState;
-use professor_core::card::{Card, Energy, StatusFlags, Trainer};
+use professor_core::{Card, Energy, StatusFlags, Trainer};
 
 pub enum StepResult<'a> {
     Init(ObservedGameState<'a>),      // Initial game state

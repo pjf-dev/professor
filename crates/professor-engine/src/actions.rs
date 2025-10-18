@@ -1,4 +1,4 @@
-use professor_core::card::EnergyType;
+use professor_core::EnergyType;
 
 #[derive(Debug)]
 pub enum Action {
