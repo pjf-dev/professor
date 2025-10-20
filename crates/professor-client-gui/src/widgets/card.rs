@@ -1,18 +1,39 @@
-use egui::{Response, Ui, Vec2};
+use egui::{ImageSource, Response, Ui, Vec2};
 
-pub struct Card {
+#[derive(Clone)]
+pub struct Card<'a> {
     rotation: f32,
     size: Option<Vec2>,
     highlight: bool,
+    source: Option<ImageSource<'a>>,
 }
 
-impl Card {
+const BACK_IMG: ImageSource = egui::include_image!("../../assets/back.png");
+
+impl<'a> Card<'a> {
+    pub const BACK: Self = Self {
+        rotation: 0.0,
+        size: None,
+        highlight: false,
+        source: Some(BACK_IMG),
+    };
+
+    pub const TEST_FRONT: Self = Self {
+        rotation: 0.0,
+        size: None,
+        highlight: false,
+        source: Some(egui::include_image!("../../assets/223_hires_testing.png")),
+    };
+
+    pub const EMPTY: Self = Self {
+        rotation: 0.0,
+        size: None,
+        highlight: false,
+        source: None,
+    };
+
     pub fn new() -> Self {
-        Self {
-            rotation: 0.0,
-            size: None,
-            highlight: false,
-        }
+        Self::EMPTY
     }
 
     pub fn rotation(mut self, rotation: f32) -> Self {
@@ -29,27 +50,31 @@ impl Card {
         self.highlight = highlight;
         self
     }
+
+    pub fn source(mut self, source: impl Into<ImageSource<'a>>) -> Self {
+        self.source = Some(source.into());
+        self
+    }
 }
 
-impl egui::Widget for Card {
+impl egui::Widget for Card<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let size = self.size.unwrap_or({
-            let window_size = ui.ctx().viewport_rect().size();
-            egui::Vec2::new(window_size.x / 18.0, window_size.y / 8.0)
-        });
         let mut frame = egui::Frame::new();
         if self.highlight {
             frame = frame.stroke(egui::Stroke::new(1.0, egui::Color32::WHITE));
         }
+        let size = self.size.unwrap_or(ui.available_size());
         frame
             .show(ui, |ui| {
-                ui.add_sized(
-                    size,
-                    egui::Image::new(egui::include_image!("../../assets/back.png"))
-                        .shrink_to_fit()
-                        .maintain_aspect_ratio(true)
-                        .rotate(self.rotation, Vec2::splat(0.5)),
-                );
+                if let Some(source) = self.source {
+                    ui.add_sized(
+                        size,
+                        egui::Image::new(source)
+                            .shrink_to_fit()
+                            .maintain_aspect_ratio(true)
+                            .rotate(self.rotation, Vec2::splat(0.5)),
+                    );
+                }
             })
             .response
     }

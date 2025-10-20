@@ -3,7 +3,7 @@ use eframe::emath::{Pos2, Vec2};
 use egui::{RichText, ViewportCommand};
 
 // Main window state
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(serde::Deserialize, serde::Serialize, Default)]
 #[serde(default)]
 pub struct SetupWindow {
     #[serde(skip)]
@@ -13,17 +13,6 @@ pub struct SetupWindow {
     #[cfg(debug_assertions)]
     #[serde(skip)]
     debug_game_window: Option<GameWindow>,
-}
-
-impl Default for SetupWindow {
-    fn default() -> Self {
-        Self {
-            sized: false,
-            p1_deck: String::new(),
-            p2_deck: String::new(),
-            debug_game_window: None,
-        }
-    }
 }
 
 impl SetupWindow {
@@ -148,6 +137,7 @@ impl SetupWindow {
                 ctx.show_viewport_immediate(
                     egui::ViewportId::from_hash_of("debug_game_window"),
                     egui::ViewportBuilder::default()
+                        .with_visible(false) // prevents initial visual glitchyness
                         .with_title("PTCG Professor | Debug Game")
                         .with_inner_size([640.0, 960.0])
                         .with_min_inner_size([640.0, 960.0]),

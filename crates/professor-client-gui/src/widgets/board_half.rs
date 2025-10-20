@@ -1,6 +1,7 @@
-use egui::epaint::MarginF32;
+use crate::game_window::Sizes;
+use crate::widgets;
 use egui::panel::Side;
-use egui::{Align, Direction, Layout, Pos2, Response, Ui, Vec2, Widget};
+use egui::{Align, Direction, Layout, Margin, Pos2, Response, Ui, Vec2, Widget};
 use std::cmp::PartialEq;
 use std::f32::consts::PI;
 use std::sync::Arc;
@@ -19,37 +20,50 @@ impl HalfType {
     }
 }
 
-pub struct BoardHalf {
+pub struct BoardHalf<'a> {
     half: HalfType,
+    sizes: &'a Sizes,
 }
 
-impl BoardHalf {
-    pub fn new(half_type: HalfType) -> Self {
-        Self { half: half_type }
+impl<'a> BoardHalf<'a> {
+    pub fn new(half_type: HalfType, sizes: &'a Sizes) -> Self {
+        Self {
+            half: half_type,
+            sizes,
+        }
     }
 }
 
-impl Widget for BoardHalf {
+impl Widget for BoardHalf<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let size = ui.available_size();
         let style = Arc::clone(ui.style());
 
-        let side_x = size.x * 0.25;
-        let central_x = size.x * 0.5;
+        let card_size = self.sizes.card_size;
+        let side_x = self.sizes.side_x;
+        let central_x = self.sizes.central_x;
 
-        let (prize_side, deck_side, vertical_dir, bench_dir, rotation) = match self.half {
+        let space_xs = self.sizes.space_xs;
+        let space_sm = self.sizes.space_sm;
+        let space_md = self.sizes.space_md;
+
+        let margin_xs = Margin::from(space_xs);
+        let margin_sm = Margin::from(space_sm);
+        let margin_md = Margin::from(space_md);
+        let between_space = self.sizes.between_space;
+
+        let (prize_side, deck_side, v_layout, h_layout, rotation) = match self.half {
             HalfType::Player => (
                 Side::Left,
                 Side::Right,
-                Direction::TopDown,
-                Direction::TopDown,
+                Layout::from_main_dir_and_cross_align(Direction::TopDown, Align::Center),
+                Layout::from_main_dir_and_cross_align(Direction::LeftToRight, Align::TOP),
                 0.0,
             ),
             HalfType::Opponent => (
                 Side::Right,
                 Side::Left,
-                Direction::BottomUp,
-                Direction::LeftToRight,
+                Layout::from_main_dir_and_cross_align(Direction::BottomUp, Align::Center),
+                Layout::from_main_dir_and_cross_align(Direction::RightToLeft, Align::BOTTOM),
                 PI,
             ),
         };
@@ -60,187 +74,183 @@ impl Widget for BoardHalf {
                 egui::SidePanel::new(prize_side, format!("{}_prize", self.half.id_prefix()))
                     .resizable(false)
                     .exact_width(side_x)
-                    .show_separator_line(true)
+                    .show_separator_line(false)
                     .frame(egui::Frame::new().fill(style.visuals.window_fill))
                     .show_inside(ui, |ui| {
-                        ui.vertical(|ui| {
-                            ui.add_space(size.y / 24.0);
-                            ui.horizontal_top(|ui| {
-                                ui.add_space(side_x * (3.5 / 18.0));
-                                egui::Frame::new()
-                                    .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
-                                    .inner_margin(MarginF32::symmetric(
-                                        side_x / 18.0,
-                                        size.y / 24.0,
-                                    ))
-                                    .show(ui, |ui| {
-                                        egui::Grid::new(format!(
-                                            "{}_prize_grid",
-                                            self.half.id_prefix()
-                                        ))
-                                        .spacing(Vec2::new(side_x / 18.0, size.y / 24.0))
+                        ui.with_layout(v_layout, |ui| {
+                            ui.add_space(space_sm.y);
+                            // Prize Cards
+                            let prize_cards: [Option<u8>; 6] =
+                                [Some(0), Some(1), Some(2), Some(3), Some(4), Some(5)];
+                            let prize_frame_width = 2.0 * (card_size.x + space_sm.x) + space_sm.x;
+                            let prize_frame_height = 3.0 * (card_size.y + space_sm.y) + space_sm.y;
+                            ui.allocate_ui(
+                                Vec2::new(prize_frame_width, prize_frame_height),
+                                |ui| {
+                                    egui::Frame::new()
+                                        .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
+                                        .inner_margin(margin_xs)
                                         .show(ui, |ui| {
-                                            ui.add(crate::widgets::Card::new().rotation(rotation));
-                                            ui.add(crate::widgets::Card::new().rotation(rotation));
-                                            ui.end_row();
-                                            ui.add(crate::widgets::Card::new().rotation(rotation));
-                                            ui.add(crate::widgets::Card::new().rotation(rotation));
-                                            ui.end_row();
-                                            ui.add(crate::widgets::Card::new().rotation(rotation));
-                                            ui.add(crate::widgets::Card::new().rotation(rotation));
-                                            ui.end_row();
+                                            let chunks = prize_cards.chunks(2);
+                                            let chunks_len = chunks.len();
+                                            for (i, chunk) in chunks.enumerate() {
+                                                ui.with_layout(h_layout, |ui| {
+                                                    let chunk_len = chunk.len();
+                                                    for (j, card) in chunk.iter().enumerate() {
+                                                        match card {
+                                                            Some(_card) => {
+                                                                ui.add(
+                                                                    widgets::Card::BACK
+                                                                        .rotation(rotation)
+                                                                        .size(card_size),
+                                                                );
+                                                            }
+                                                            None => {
+                                                                ui.add_space(card_size.x);
+                                                            }
+                                                        }
+                                                        if j != chunk_len - 1 {
+                                                            ui.add_space(space_sm.x);
+                                                        }
+                                                    }
+                                                });
+                                                if i != chunks_len - 1 {
+                                                    ui.add_space(space_sm.y);
+                                                }
+                                            }
                                         });
-                                    });
-                            });
+                                },
+                            );
                         });
                     });
                 // Deck + Discard
                 egui::SidePanel::new(deck_side, format!("{}_deck", self.half.id_prefix()))
                     .resizable(false)
                     .exact_width(side_x)
-                    .show_separator_line(true)
+                    .show_separator_line(false)
                     .frame(egui::Frame::new().fill(style.visuals.window_fill))
                     .show_inside(ui, |ui| {
-                        ui.horizontal_top(|ui| {
-                            ui.add_space(side_x * (5.0 / 18.0));
-                            ui.with_layout(Layout::top_down(Align::LEFT), |ui| {
-                                ui.add_space(size.y / 24.0);
-                                egui::Frame::new()
-                                    .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
-                                    .inner_margin(MarginF32::symmetric(
-                                        side_x / 18.0,
-                                        size.y / 24.0,
-                                    ))
-                                    .show(ui, |ui| {
-                                        // Deck
-                                        egui::Grid::new(format!(
-                                            "{}_deck_grid",
-                                            self.half.id_prefix()
-                                        ))
-                                        .spacing(Vec2::new(0.0, size.y / 6.0))
-                                        .show(ui, |ui| {
-                                            egui::Frame::new()
-                                                .stroke(egui::Stroke::new(
-                                                    1.0,
-                                                    egui::Color32::WHITE,
-                                                ))
-                                                .inner_margin(MarginF32::symmetric(
-                                                    side_x / 18.0,
-                                                    size.y / 24.0,
-                                                ))
-                                                .show(ui, |ui| {
-                                                    ui.add(
-                                                        crate::widgets::Card::new()
-                                                            .rotation(rotation),
-                                                    );
-                                                });
-                                            ui.end_row();
-                                            egui::Frame::new()
-                                                .stroke(egui::Stroke::new(
-                                                    1.0,
-                                                    egui::Color32::WHITE,
-                                                ))
-                                                .inner_margin(MarginF32::symmetric(
-                                                    side_x / 18.0,
-                                                    size.y / 24.0,
-                                                ))
-                                                .show(ui, |ui| {
-                                                    ui.add(
-                                                        crate::widgets::Card::new()
-                                                            .rotation(rotation),
-                                                    );
-                                                });
-                                        });
-                                    });
-                            });
+                        ui.with_layout(v_layout, |ui| {
+                            ui.add_space(space_md.y * 2.0);
+                            egui::Frame::new()
+                                .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
+                                .inner_margin(margin_md * 2.0)
+                                .show(ui, |ui| {
+                                    // Deck (Mostly decoration, eventually used for animations)
+                                    ui.add(widgets::Card::BACK.rotation(rotation).size(card_size));
+                                    ui.add_space(between_space);
+                                    // Discard | TODO: Show top card of discard
+                                    ui.add(
+                                        widgets::Card::TEST_FRONT
+                                            .rotation(rotation)
+                                            .size(card_size),
+                                    );
+                                });
                         });
                     });
                 // Active, Bench, Hand
                 egui::CentralPanel::default()
                     .frame(egui::Frame::new().fill(style.visuals.window_fill))
                     .show_inside(ui, |ui| {
-                        ui.with_layout(
-                            Layout::from_main_dir_and_cross_align(vertical_dir, Align::Center),
-                            |ui| {
-                                let space_xs = size.y / 48.0;
-                                let space_s = size.y / 24.0;
-
-                                ui.add_space(space_xs);
-                                // Active
-                                egui::Frame::new()
-                                    .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
-                                    .inner_margin(MarginF32::symmetric(side_x / 18.0, space_s))
-                                    .show(ui, |ui| {
-                                        ui.add(crate::widgets::Card::new().rotation(rotation));
-                                    });
-                                ui.add_space(space_xs);
-                                // Bench
-                                egui::Frame::new()
-                                    .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
-                                    .inner_margin(MarginF32::symmetric(side_x / 18.0, space_s))
-                                    .show(ui, |ui| {
-                                        // Extra layout to make grid happy
-                                        ui.with_layout(
-                                            Layout::from_main_dir_and_cross_align(
-                                                bench_dir,
-                                                Align::Center,
-                                            ),
-                                            |ui| {
-                                                egui::Grid::new(format!(
-                                                    "{}_bench",
-                                                    self.half.id_prefix()
-                                                ))
-                                                .spacing(Vec2::new(central_x / 36.0, space_s))
-                                                .show(ui, |ui| {
-                                                    let cards: Vec<u8> = vec![0, 1, 2, 3, 4];
-                                                    let cards_iter: Box<dyn Iterator<Item = &u8>> =
-                                                        match self.half {
-                                                            HalfType::Player => {
-                                                                Box::new(cards.iter())
-                                                            }
-                                                            HalfType::Opponent => {
-                                                                Box::new(cards.iter().rev())
-                                                            }
-                                                        };
-                                                    for _card in cards_iter {
+                        ui.with_layout(v_layout, |ui| {
+                            ui.add_space(space_xs.y);
+                            // Active
+                            ui.add(widgets::Card::TEST_FRONT.rotation(rotation).size(card_size));
+                            ui.add_space(space_xs.y);
+                            // Bench
+                            let cards: Vec<Option<u8>> = vec![
+                                Some(0),
+                                Some(1),
+                                Some(2),
+                                Some(3),
+                                Some(4),
+                                Some(5),
+                                Some(6),
+                            ];
+                            let bench_len = cards.len();
+                            let bench_space_x = space_sm.x;
+                            let min_bench_width = (5.0 * card_size.x)
+                                + (4.0 * bench_space_x)
+                                + (2.0 * space_sm.x)
+                                + 2.0; // 2.0 from stroke
+                            let calc_bench_width = (bench_len as f32 * card_size.x)
+                                + ((bench_len - 1) as f32 * bench_space_x)
+                                + (2.0 * space_sm.x)
+                                + 2.0;
+                            let bench_width = if min_bench_width < calc_bench_width {
+                                calc_bench_width
+                            } else {
+                                min_bench_width
+                            };
+                            let bench_height = card_size.y + (space_sm.y * 2.0);
+                            // println!("bench_width: {bench_width}\ncentral x: {central_x}\nbench space: {}", (central_x - bench_width) / 2.0);
+                            ui.with_layout(h_layout, |ui| {
+                                ui.add_space((central_x - bench_width) / 2.0);
+                                ui.allocate_ui(Vec2::new(bench_width, bench_height), |ui| {
+                                    egui::Frame::new()
+                                        .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
+                                        .inner_margin(margin_sm)
+                                        .show(ui, |ui| {
+                                            for (i, card) in cards.iter().enumerate() {
+                                                match card {
+                                                    Some(_card) => {
                                                         ui.add(
-                                                            crate::widgets::Card::new()
-                                                                .rotation(rotation),
+                                                            widgets::Card::TEST_FRONT
+                                                                .rotation(rotation)
+                                                                .size(card_size),
                                                         );
                                                     }
-                                                });
-                                            },
-                                        );
-                                    });
-                                ui.add_space(space_xs);
-                                // Hand
-                                let window_size = ui.ctx().viewport_rect().size();
-                                let card_size =
-                                    egui::Vec2::new(window_size.x / 18.0, window_size.y / 8.0);
-                                let cards: Vec<u8> = vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-                                let total_width = cards.len() as f32 * (card_size.x / 2.0);
-                                let start_pos: Pos2 = Pos2::new(
-                                    (ui.cursor().min.x + (central_x / 2.0))
-                                        - (total_width / 2.0)
-                                        - (card_size.x / 4.0),
-                                    ui.cursor().min.y,
-                                );
-                                for card in cards.iter() {
-                                    let pos = Pos2::new(
-                                        start_pos.x + (*card as f32 * (card_size.x / 2.0)),
-                                        start_pos.y,
-                                    );
-                                    egui::Area::new(
-                                        format!("{}_hand_{}", self.half.id_prefix(), card).into(),
-                                    )
-                                    .fixed_pos(pos)
-                                    .movable(false)
-                                    .show(ui.ctx(), |ui| {
-                                        ui.add(crate::widgets::Card::new().rotation(rotation));
-                                    });
+                                                    None => {
+                                                        ui.add_space(card_size.x);
+                                                    }
+                                                }
+                                                if i != bench_len - 1 {
+                                                    ui.add_space(bench_space_x);
+                                                }
+                                            }
+                                        });
+                                });
+                            });
+                            ui.add_space(space_xs.y);
+                            // Hand
+                            let cards: Vec<u8> = vec![0, 1, 2, 3, 4, 5, 6, 7];
+                            let total_width = cards.len() as f32 * (card_size.x / 2.0);
+                            let cursor_pos = {
+                                let cursor = ui.cursor();
+                                match self.half {
+                                    HalfType::Player => cursor.min,
+                                    HalfType::Opponent => {
+                                        Pos2::new(cursor.min.x, cursor.max.y - card_size.y)
+                                    }
                                 }
-                            },
-                        );
+                            };
+                            let start_pos: Pos2 = Pos2::new(
+                                (cursor_pos.x + (central_x / 2.0))
+                                    - (total_width / 2.0)
+                                    - (card_size.x / 4.0),
+                                cursor_pos.y,
+                            );
+                            for card in cards.iter() {
+                                let pos = Pos2::new(
+                                    start_pos.x + (*card as f32 * (card_size.x / 2.0)),
+                                    start_pos.y,
+                                );
+                                egui::Area::new(
+                                    format!("{}_hand_{}", self.half.id_prefix(), card).into(),
+                                )
+                                .fixed_pos(pos)
+                                .movable(false)
+                                .show(ui.ctx(), |ui| {
+                                    let card = match self.half {
+                                        HalfType::Player => widgets::Card::TEST_FRONT,
+                                        HalfType::Opponent => widgets::Card::BACK,
+                                    }
+                                    .rotation(rotation)
+                                    .size(card_size);
+                                    ui.add(card);
+                                });
+                            }
+                        });
                     });
             })
             .response
