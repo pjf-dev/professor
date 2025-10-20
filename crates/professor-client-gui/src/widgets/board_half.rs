@@ -1,7 +1,10 @@
 use crate::game_window::Sizes;
 use crate::widgets;
 use egui::panel::Side;
-use egui::{Align, Direction, Layout, Margin, Pos2, Response, Ui, Vec2, Widget};
+use egui::{
+    Align, Context, Direction, Id, Layout, Margin, Pos2, Response, ScrollArea, Sense, Ui, Vec2,
+    Widget, WidgetWithState,
+};
 use std::cmp::PartialEq;
 use std::f32::consts::PI;
 use std::sync::Arc;
@@ -20,6 +23,21 @@ impl HalfType {
     }
 }
 
+#[derive(Default, Copy, Clone)]
+pub struct HalfState {
+    pub discard_modal_active: bool,
+    pub init_modal: bool,
+}
+
+impl HalfState {
+    pub fn load(ctx: &Context, id: impl Into<Id>) -> Option<Self> {
+        ctx.data(|d| d.get_temp(id.into()))
+    }
+    pub fn store(self, ctx: &Context, id: impl Into<Id>) {
+        ctx.data_mut(|d| d.insert_temp(id.into(), self));
+    }
+}
+
 pub struct BoardHalf<'a> {
     half: HalfType,
     sizes: &'a Sizes,
@@ -32,6 +50,10 @@ impl<'a> BoardHalf<'a> {
             sizes,
         }
     }
+}
+
+impl WidgetWithState for BoardHalf<'_> {
+    type State = HalfState;
 }
 
 impl Widget for BoardHalf<'_> {
@@ -69,7 +91,9 @@ impl Widget for BoardHalf<'_> {
             ),
         };
 
-        egui::Frame::new()
+        let discard: Vec<u8> = vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+        let response = egui::Frame::new()
             .show(ui, |ui| {
                 // Prize Cards
                 egui::SidePanel::new(prize_side, format!("{}_prize", self.half.id_prefix()))
@@ -144,12 +168,25 @@ impl Widget for BoardHalf<'_> {
                                     // Deck (Mostly decoration, eventually used for animations)
                                     ui.add(widgets::Card::BACK.rotation(rotation).size(card_size));
                                     ui.add_space(between_space);
-                                    // Discard | TODO: Show top card of discard
-                                    ui.add(
-                                        widgets::Card::TEST_FRONT
-                                            .rotation(rotation)
-                                            .size(card_size),
-                                    );
+                                    // Discard
+                                    let discard_res = ui
+                                        .add(
+                                            widgets::Card::TEST_FRONT
+                                                .rotation(rotation)
+                                                .size(card_size),
+                                        )
+                                        .interact(Sense::click());
+                                    if discard_res.clicked() {
+                                        let half_state = HalfState {
+                                            discard_modal_active: true,
+                                            init_modal: true,
+                                        };
+                                        HalfState::store(
+                                            half_state,
+                                            ui.ctx(),
+                                            self.half.id_prefix(),
+                                        );
+                                    }
                                 });
                         });
                     });
@@ -279,6 +316,38 @@ impl Widget for BoardHalf<'_> {
                         });
                     });
             })
-            .response
+            .response;
+        let half_state = HalfState::load(ui.ctx(), self.half.id_prefix());
+        if let Some(mut half_state) = half_state
+            && half_state.discard_modal_active
+        {
+            let modal = egui::Modal::new(format!("{}_discard", self.half.id_prefix()).into())
+                .frame(egui::Frame::popup(&style).inner_margin(margin_sm))
+                .show(ui.ctx(), |ui| {
+                    let mut scroll_area = ScrollArea::horizontal()
+                        .min_scrolled_width(self.sizes.modal_width)
+                        .max_width(self.sizes.modal_width);
+                    if half_state.init_modal {
+                        scroll_area = scroll_area.horizontal_scroll_offset(0.0);
+                        half_state.init_modal = false;
+                        HalfState::store(half_state, ui.ctx(), self.half.id_prefix());
+                    }
+                    scroll_area.show(ui, |ui| {
+                        ui.with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
+                            for (i, _card) in discard.iter().enumerate() {
+                                ui.add(widgets::Card::TEST_FRONT.size(card_size_2x));
+                                if i != discard.len() - 1 {
+                                    ui.add_space(space_sm.y);
+                                }
+                            }
+                        });
+                    });
+                });
+            if modal.should_close() {
+                half_state.discard_modal_active = false;
+                HalfState::store(half_state, ui.ctx(), self.half.id_prefix());
+            }
+        }
+        response
     }
 }

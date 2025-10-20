@@ -1,4 +1,4 @@
-use crate::widgets::HalfType;
+use crate::widgets::{BoardHalf, HalfType};
 use eframe::emath::{Pos2, Vec2};
 use egui::ViewportCommand;
 
@@ -13,6 +13,7 @@ pub struct Sizes {
     pub side_x: f32,
     pub central_x: f32,
     pub between_space: f32,
+    pub modal_width: f32,
 }
 
 // Game window state
@@ -72,6 +73,7 @@ impl GameWindow {
                 side_x: window_size.x * 0.25,
                 central_x: window_size.x * 0.5,
                 between_space: card_size.y / 2.0,
+                modal_width: window_size.x * 0.75,
             };
             self.sizes = sizes;
         }
@@ -85,12 +87,12 @@ impl GameWindow {
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
                     ui.add_sized(
                         Vec2::new(ui.available_width(), ui.available_height() * 0.5),
-                        crate::widgets::BoardHalf::new(HalfType::Player, &self.sizes),
+                        BoardHalf::new(HalfType::Player, &self.sizes),
                     );
                     ui.separator();
                     ui.add_sized(
                         Vec2::new(ui.available_width(), ui.available_height()),
-                        crate::widgets::BoardHalf::new(HalfType::Opponent, &self.sizes),
+                        BoardHalf::new(HalfType::Opponent, &self.sizes),
                     );
                 });
             });

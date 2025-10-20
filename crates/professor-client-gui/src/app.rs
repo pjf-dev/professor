@@ -28,6 +28,7 @@ impl App {
         cc.egui_ctx.all_styles_mut(|style| {
             style.spacing.item_spacing = Vec2::ZERO;
             style.spacing.window_margin = Margin::ZERO;
+            style.always_scroll_the_only_direction = true; // allows horizontal scroll without Shift key
         });
 
         egui_extras::install_image_loaders(&cc.egui_ctx);
