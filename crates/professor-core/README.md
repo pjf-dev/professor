@@ -98,6 +98,7 @@ professor-core/
 
 - [professor-data](../professor-data/README.md) - Data processing and CLI tools
 - [professor-engine](../professor-engine/README.md) - Game engine implementation
+- [professor-client-gui](../professor-client-gui/README.md) - GUI client
 
 ---
 

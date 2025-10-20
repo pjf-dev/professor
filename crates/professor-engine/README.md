@@ -119,6 +119,7 @@ professor-engine/
 
 - [professor-core](../professor-core/README.md) - Core data structures
 - [professor-data](../professor-data/README.md) - Data processing and CLI tools
+- [professor-client-gui](../professor-client-gui/README.md) - GUI client
 
 ---
 
