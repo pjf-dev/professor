@@ -139,8 +139,8 @@ impl SetupWindow {
                     egui::ViewportBuilder::default()
                         .with_visible(false) // prevents initial visual glitchyness
                         .with_title("PTCG Professor | Debug Game")
-                        .with_inner_size([640.0, 960.0])
-                        .with_min_inner_size([640.0, 960.0]),
+                        .with_inner_size([760.0, 480.0])
+                        .with_min_inner_size([760.0, 480.0]),
                     |ctx, class| {
                         assert!(
                             class == egui::ViewportClass::Immediate,

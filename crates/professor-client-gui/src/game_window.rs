@@ -6,7 +6,7 @@ use egui::ViewportCommand;
 pub struct Sizes {
     pub window_size: Vec2,
     pub card_size: Vec2,
-    pub card_size_2x: Vec2,
+    pub card_size_mag: Vec2,
     pub space_xs: Vec2,
     pub space_sm: Vec2,
     pub space_md: Vec2,
@@ -52,10 +52,13 @@ impl GameWindow {
         let window_size = ctx.available_rect().size();
         // let central_width = window_size.y * (245.0 / 342.0);
         if window_size != self.sizes.window_size {
+            println!("{window_size:?}");
             // Reclac sizes
             // let card_ratio: f32 = 245.0 / 342.0;
-            let desired_height = window_size.y / 7.0;
-            let desired_width = window_size.x / 15.5;
+            let height_div: f32 = 7.0;
+            let width_div: f32 = 15.5;
+            let desired_height = window_size.y / height_div;
+            let desired_width = window_size.x / width_div;
             let calc_width = (245.0 / 342.0) * desired_height;
             let card_size = if calc_width > desired_width {
                 let calc_height = desired_width * (342.0 / 245.0);
@@ -63,10 +66,24 @@ impl GameWindow {
             } else {
                 Vec2::new(calc_width, desired_height)
             };
+            let card_size_mag =
+                if card_size.x >= (1920.0 / width_div) && card_size.y >= (1280.0 / height_div) {
+                    card_size * 2.0
+                } else {
+                    let mag: f32 = if card_size.y < desired_height {
+                        //{{123.87096774,2.0},{82.580645,2.5},{41.290322580,5}}
+                        0.000586548 * (card_size.x * card_size.x) - 0.133203 * card_size.x + 9.5
+                    } else {
+                        //{{182.857143,2.0},{121.904762,2.5},{60.952381,5}}
+                        //0.000269165 x^2 - 0.0902344 x + 9.5
+                        0.000269165 * (card_size.y * card_size.y) - 0.0902344 * card_size.y + 9.5
+                    };
+                    card_size * mag
+                };
             let sizes = Sizes {
                 window_size,
                 card_size,
-                card_size_2x: card_size * 2.0,
+                card_size_mag,
                 space_xs: Vec2::new(card_size.x / 18.0, card_size.y / 24.0),
                 space_sm: Vec2::new(card_size.x / 12.0, card_size.y / 16.0),
                 space_md: Vec2::new(card_size.x / 6.0, card_size.y / 8.0),

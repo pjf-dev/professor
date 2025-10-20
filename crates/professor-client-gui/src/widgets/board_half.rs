@@ -61,7 +61,7 @@ impl Widget for BoardHalf<'_> {
         let style = Arc::clone(ui.style());
 
         let card_size = self.sizes.card_size;
-        let card_size_2x = self.sizes.card_size_2x;
+        let card_size_mag = self.sizes.card_size_mag;
         let side_x = self.sizes.side_x;
         let central_x = self.sizes.central_x;
 
@@ -199,7 +199,7 @@ impl Widget for BoardHalf<'_> {
                             // Active
                             ui.add(widgets::Card::TEST_FRONT.rotation(rotation).size(card_size))
                                 .on_hover_ui(|ui| {
-                                    ui.add(widgets::Card::TEST_FRONT.size(card_size_2x));
+                                    ui.add(widgets::Card::TEST_FRONT.size(card_size_mag));
                                 });
                             ui.add_space(space_xs.y);
                             // Bench
@@ -247,7 +247,7 @@ impl Widget for BoardHalf<'_> {
                                                         .on_hover_ui(|ui| {
                                                             ui.add(
                                                                 widgets::Card::TEST_FRONT
-                                                                    .size(card_size_2x),
+                                                                    .size(card_size_mag),
                                                             );
                                                         });
                                                     }
@@ -315,7 +315,7 @@ impl Widget for BoardHalf<'_> {
                                                 interact_res.on_hover_ui(|ui| {
                                                     ui.add(
                                                         widgets::Card::TEST_FRONT
-                                                            .size(card_size_2x),
+                                                            .size(card_size_mag),
                                                     );
                                                 });
                                             }
@@ -347,7 +347,7 @@ impl Widget for BoardHalf<'_> {
                     scroll_area.show(ui, |ui| {
                         ui.with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
                             for (i, _card) in discard.iter().enumerate() {
-                                ui.add(widgets::Card::TEST_FRONT.size(card_size_2x));
+                                ui.add(widgets::Card::TEST_FRONT.size(card_size_mag));
                                 if i != discard.len() - 1 {
                                     ui.add_space(space_sm.y);
                                 }
