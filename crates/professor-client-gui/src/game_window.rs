@@ -6,6 +6,7 @@ use egui::ViewportCommand;
 pub struct Sizes {
     pub window_size: Vec2,
     pub card_size: Vec2,
+    pub card_size_2x: Vec2,
     pub space_xs: Vec2,
     pub space_sm: Vec2,
     pub space_md: Vec2,
@@ -64,6 +65,7 @@ impl GameWindow {
             let sizes = Sizes {
                 window_size,
                 card_size,
+                card_size_2x: card_size * 2.0,
                 space_xs: Vec2::new(card_size.x / 18.0, card_size.y / 24.0),
                 space_sm: Vec2::new(card_size.x / 12.0, card_size.y / 16.0),
                 space_md: Vec2::new(card_size.x / 6.0, card_size.y / 8.0),
