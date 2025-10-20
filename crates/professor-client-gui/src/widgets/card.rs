@@ -1,4 +1,4 @@
-use egui::{ImageSource, Response, Ui, Vec2};
+use egui::{Direction, ImageSource, Response, Ui, Vec2};
 
 #[derive(Clone)]
 pub struct Card<'a> {
@@ -74,6 +74,15 @@ impl egui::Widget for Card<'_> {
                             .maintain_aspect_ratio(true)
                             .rotate(self.rotation, Vec2::splat(0.5)),
                     );
+                } else {
+                    match ui.layout().main_dir {
+                        Direction::TopDown | Direction::BottomUp => {
+                            ui.add_space(size.y);
+                        }
+                        Direction::LeftToRight | Direction::RightToLeft => {
+                            ui.add_space(size.x);
+                        }
+                    }
                 }
             })
             .response

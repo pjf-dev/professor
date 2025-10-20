@@ -39,6 +39,7 @@ impl Widget for BoardHalf<'_> {
         let style = Arc::clone(ui.style());
 
         let card_size = self.sizes.card_size;
+        let card_size_2x = self.sizes.card_size_2x;
         let side_x = self.sizes.side_x;
         let central_x = self.sizes.central_x;
 
@@ -106,7 +107,11 @@ impl Widget for BoardHalf<'_> {
                                                                 );
                                                             }
                                                             None => {
-                                                                ui.add_space(card_size.x);
+                                                                ui.add(
+                                                                    widgets::Card::EMPTY
+                                                                        .rotation(rotation)
+                                                                        .size(card_size),
+                                                                );
                                                             }
                                                         }
                                                         if j != chunk_len - 1 {
@@ -155,7 +160,10 @@ impl Widget for BoardHalf<'_> {
                         ui.with_layout(v_layout, |ui| {
                             ui.add_space(space_xs.y);
                             // Active
-                            ui.add(widgets::Card::TEST_FRONT.rotation(rotation).size(card_size));
+                            ui.add(widgets::Card::TEST_FRONT.rotation(rotation).size(card_size))
+                                .on_hover_ui(|ui| {
+                                    ui.add(widgets::Card::TEST_FRONT.size(card_size_2x));
+                                });
                             ui.add_space(space_xs.y);
                             // Bench
                             let cards: Vec<Option<u8>> = vec![
@@ -198,10 +206,20 @@ impl Widget for BoardHalf<'_> {
                                                             widgets::Card::TEST_FRONT
                                                                 .rotation(rotation)
                                                                 .size(card_size),
-                                                        );
+                                                        )
+                                                        .on_hover_ui(|ui| {
+                                                            ui.add(
+                                                                widgets::Card::TEST_FRONT
+                                                                    .size(card_size_2x),
+                                                            );
+                                                        });
                                                     }
                                                     None => {
-                                                        ui.add_space(card_size.x);
+                                                        ui.add(
+                                                            widgets::Card::EMPTY
+                                                                .rotation(rotation)
+                                                                .size(card_size),
+                                                        );
                                                     }
                                                 }
                                                 if i != bench_len - 1 {
@@ -241,13 +259,21 @@ impl Widget for BoardHalf<'_> {
                                 .fixed_pos(pos)
                                 .movable(false)
                                 .show(ui.ctx(), |ui| {
-                                    let card = match self.half {
-                                        HalfType::Player => widgets::Card::TEST_FRONT,
-                                        HalfType::Opponent => widgets::Card::BACK,
+                                    // Purposely no rotation as that's how it'd look when someone else is holding the cards upright
+                                    match self.half {
+                                        HalfType::Player => {
+                                            ui.add(widgets::Card::TEST_FRONT.size(card_size))
+                                                .on_hover_ui(|ui| {
+                                                    ui.add(
+                                                        widgets::Card::TEST_FRONT
+                                                            .size(card_size_2x),
+                                                    );
+                                                });
+                                        }
+                                        HalfType::Opponent => {
+                                            ui.add(widgets::Card::BACK.size(card_size));
+                                        }
                                     }
-                                    .rotation(rotation)
-                                    .size(card_size);
-                                    ui.add(card);
                                 });
                             }
                         });
