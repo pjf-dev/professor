@@ -364,7 +364,7 @@ impl<'a, R: Rng> Game<'a, R> {
                             hand_index as usize,
                         ])));
 
-                        let pokemon_diff = vec![PokemonDiff::EnergyAttached((card, &energy))];
+                        let pokemon_diff = vec![PokemonDiff::EnergyAttached((card, energy))];
                         match target_spec {
                             PokemonTarget::Active => {
                                 diffs.push(Diff::PlayerActive(ActiveDiff::Changed(pokemon_diff)));
@@ -455,7 +455,7 @@ impl<'a, R: Rng> Game<'a, R> {
                             hand_index as usize,
                         ])));
 
-                        let pokemon_diff = vec![PokemonDiff::ToolAttached((card, &trainer))];
+                        let pokemon_diff = vec![PokemonDiff::ToolAttached((card, trainer))];
                         match target_spec {
                             PokemonTarget::Active => {
                                 diffs.push(Diff::PlayerActive(ActiveDiff::Changed(pokemon_diff)));
