@@ -2,8 +2,8 @@ use crate::game_window::Sizes;
 use crate::widgets;
 use egui::panel::Side;
 use egui::{
-    Align, Context, Direction, Id, Layout, Margin, Pos2, Response, ScrollArea, Sense, Ui, Vec2,
-    Widget, WidgetWithState,
+    Align, Context, Direction, Id, Layout, Margin, Pos2, Rect, Response, ScrollArea, Sense, Ui,
+    Vec2, Widget, WidgetWithState,
 };
 use std::cmp::PartialEq;
 use std::f32::consts::PI;
@@ -285,33 +285,45 @@ impl Widget for BoardHalf<'_> {
                                     - (card_size.x / 4.0),
                                 cursor_pos.y,
                             );
-                            for card in cards.iter() {
+                            for (i, card) in cards.iter().enumerate() {
                                 let pos = Pos2::new(
                                     start_pos.x + (*card as f32 * (card_size.x / 2.0)),
                                     start_pos.y,
                                 );
-                                egui::Area::new(
-                                    format!("{}_hand_{}", self.half.id_prefix(), card).into(),
-                                )
-                                .fixed_pos(pos)
-                                .movable(false)
-                                .show(ui.ctx(), |ui| {
-                                    // Purposely no rotation as that's how it'd look when someone else is holding the cards upright
-                                    match self.half {
-                                        HalfType::Player => {
-                                            ui.add(widgets::Card::TEST_FRONT.size(card_size))
-                                                .on_hover_ui(|ui| {
+                                let id = format!("{}_hand_{}", self.half.id_prefix(), i);
+                                egui::Area::new(id.clone().into())
+                                    .fixed_pos(pos)
+                                    .movable(false)
+                                    .interactable(false)
+                                    .show(ui.ctx(), |ui| {
+                                        // Purposely no rotation as that's how it'd look when someone else is holding the cards upright
+                                        match self.half {
+                                            HalfType::Player => {
+                                                ui.add(widgets::Card::TEST_FRONT.size(card_size));
+                                                // Calculate and draw interaction area
+                                                let interact_width = if i != cards.len() - 1 {
+                                                    card_size.x / 2.0
+                                                } else {
+                                                    card_size.x
+                                                };
+                                                let interact_rect = Rect::from_min_size(
+                                                    pos,
+                                                    Vec2::new(interact_width, card_size.y),
+                                                );
+                                                let interact_res =
+                                                    ui.allocate_rect(interact_rect, Sense::hover());
+                                                interact_res.on_hover_ui(|ui| {
                                                     ui.add(
                                                         widgets::Card::TEST_FRONT
                                                             .size(card_size_2x),
                                                     );
                                                 });
+                                            }
+                                            HalfType::Opponent => {
+                                                ui.add(widgets::Card::BACK.size(card_size));
+                                            }
                                         }
-                                        HalfType::Opponent => {
-                                            ui.add(widgets::Card::BACK.size(card_size));
-                                        }
-                                    }
-                                });
+                                    });
                             }
                         });
                     });
