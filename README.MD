@@ -22,11 +22,12 @@ The eventual goal of this project is to create a machine learning model that can
 
 ## Overview
 
-Professor is a Rust workspace containing three crates that work together to provide a complete Pokémon TCG simulation environment:
+Professor is a Rust workspace containing four crates that work together to provide a complete Pokémon TCG simulation environment:
 
 - **[professor-core](crates/professor-core/README.md)** - Core data structures and types
 - **[professor-data](crates/professor-data/README.md)** - Data processing utilities and CLI tools
 - **[professor-engine](crates/professor-engine/README.md)** - Game engine and simulation
+- **[professor-client-gui](crates/professor-client-gui/README.md)** - GUI client for playing and testing the game
 
 ---
 
@@ -46,6 +47,11 @@ Data processing utilities for converting JSON card data to optimized binary form
 Game engine that simulates Pokémon TCG matches. Features step-based game loop, `PlayerAgent` trait for AI integration, observable game state, action validation, mulligan handling, and efficient state differentials.
 
 **[→ Read professor-engine documentation](crates/professor-engine/README.md)**
+
+### [professor-client-gui](crates/professor-client-gui/README.md)
+GUI client built with egui/eframe for playing and testing Pokémon TCG matches. Provides visual interface for interacting with the game engine, including setup windows, game board rendering, and card interactions.
+
+**[→ Read professor-client-gui documentation](crates/professor-client-gui/README.md)**
 
 ---
 
@@ -101,6 +107,7 @@ For detailed instructions on individual crates, see their respective README file
 - [professor-core documentation](crates/professor-core/README.md)
 - [professor-data documentation](crates/professor-data/README.md)
 - [professor-engine documentation](crates/professor-engine/README.md)
+- [professor-client-gui documentation](crates/professor-client-gui/README.md)
 
 ---
 
@@ -122,6 +129,7 @@ See individual crate documentation:
 - [Building professor-core](crates/professor-core/README.md#building)
 - [Building professor-data](crates/professor-data/README.md#building)
 - [Building professor-engine](crates/professor-engine/README.md#building)
+- [Building professor-client-gui](crates/professor-client-gui/README.md#building-and-running)
 
 ---
 
@@ -166,9 +174,14 @@ professor/
 │   │   ├── README.md               # Data tools documentation
 │   │   ├── Cargo.toml
 │   │   └── src/
-│   └── professor-engine/           # Game engine
-│       ├── README.md               # Engine documentation
+│   ├── professor-engine/           # Game engine
+│   │   ├── README.md               # Engine documentation
+│   │   ├── Cargo.toml
+│   │   └── src/
+│   └── professor-client-gui/       # GUI client
+│       ├── README.md               # GUI documentation
 │       ├── Cargo.toml
+│       ├── assets/                 # Images and resources
 │       └── src/
 └── target/                         # Build output (gitignored)
 ```
@@ -177,6 +190,7 @@ For detailed information about each crate, see their respective README files:
 - [professor-core/README.md](crates/professor-core/README.md)
 - [professor-data/README.md](crates/professor-data/README.md)
 - [professor-engine/README.md](crates/professor-engine/README.md)
+- [professor-client-gui/README.md](crates/professor-client-gui/README.md)
 
 ---
 

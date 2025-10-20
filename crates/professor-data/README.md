@@ -135,6 +135,7 @@ professor-data/
 
 - [professor-core](../professor-core/README.md) - Core data structures
 - [professor-engine](../professor-engine/README.md) - Game engine implementation
+- [professor-client-gui](../professor-client-gui/README.md) - GUI client
 
 ---
 
