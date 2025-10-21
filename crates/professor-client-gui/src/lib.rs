@@ -4,6 +4,8 @@ mod setup_window;
 
 pub(crate) mod widgets;
 
+pub mod util;
+
 pub(crate) use game_window::GameWindow;
 pub(crate) use setup_window::SetupWindow;
 
