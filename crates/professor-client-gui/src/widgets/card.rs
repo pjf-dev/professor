@@ -1,11 +1,12 @@
-use egui::{Direction, ImageSource, Response, Ui, Vec2};
+use egui::{CornerRadius, Direction, ImageSource, Response, Ui, Vec2};
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Card<'a> {
     rotation: f32,
     size: Option<Vec2>,
     highlight: bool,
     source: Option<ImageSource<'a>>,
+    corner_radius: CornerRadius,
 }
 
 const BACK_IMG: ImageSource = egui::include_image!("../../assets/back.png");
@@ -16,6 +17,7 @@ impl<'a> Card<'a> {
         size: None,
         highlight: false,
         source: Some(BACK_IMG),
+        corner_radius: CornerRadius::ZERO,
     };
 
     pub const TEST_FRONT: Self = Self {
@@ -23,6 +25,7 @@ impl<'a> Card<'a> {
         size: None,
         highlight: false,
         source: Some(egui::include_image!("../../assets/223_hires_testing.png")),
+        corner_radius: CornerRadius::ZERO,
     };
 
     pub const EMPTY: Self = Self {
@@ -30,6 +33,7 @@ impl<'a> Card<'a> {
         size: None,
         highlight: false,
         source: None,
+        corner_radius: CornerRadius::ZERO,
     };
 
     pub fn new() -> Self {
@@ -55,11 +59,16 @@ impl<'a> Card<'a> {
         self.source = Some(source.into());
         self
     }
+
+    pub fn corner_radius(mut self, corner_radius: impl Into<CornerRadius>) -> Self {
+        self.corner_radius = corner_radius.into();
+        self
+    }
 }
 
 impl egui::Widget for Card<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let mut frame = egui::Frame::new();
+        let mut frame = egui::Frame::new().corner_radius(self.corner_radius);
         if self.highlight {
             frame = frame.stroke(egui::Stroke::new(1.0, egui::Color32::WHITE));
         }
