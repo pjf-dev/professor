@@ -61,7 +61,9 @@ impl Widget for BoardHalf<'_> {
         let style = Arc::clone(ui.style());
 
         let card_size = self.sizes.card_size;
+        let card_corner = self.sizes.card_corner;
         let card_size_mag = self.sizes.card_size_mag;
+        let card_corner_mag = self.sizes.card_corner_mag;
         let side_x = self.sizes.side_x;
         let central_x = self.sizes.central_x;
 
@@ -114,6 +116,7 @@ impl Widget for BoardHalf<'_> {
                                 |ui| {
                                     egui::Frame::new()
                                         .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
+                                        .corner_radius(card_corner)
                                         .inner_margin(margin_xs)
                                         .show(ui, |ui| {
                                             let chunks = prize_cards.chunks(2);
@@ -127,14 +130,16 @@ impl Widget for BoardHalf<'_> {
                                                                 ui.add(
                                                                     widgets::Card::BACK
                                                                         .rotation(rotation)
-                                                                        .size(card_size),
+                                                                        .size(card_size)
+                                                                        .corner_radius(card_corner),
                                                                 );
                                                             }
                                                             None => {
                                                                 ui.add(
                                                                     widgets::Card::EMPTY
                                                                         .rotation(rotation)
-                                                                        .size(card_size),
+                                                                        .size(card_size)
+                                                                        .corner_radius(card_corner),
                                                                 );
                                                             }
                                                         }
@@ -163,17 +168,24 @@ impl Widget for BoardHalf<'_> {
                             ui.add_space(space_md.y * 2.0);
                             egui::Frame::new()
                                 .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
+                                .corner_radius(card_corner)
                                 .inner_margin(margin_md * 2.0)
                                 .show(ui, |ui| {
                                     // Deck (Mostly decoration, eventually used for animations)
-                                    ui.add(widgets::Card::BACK.rotation(rotation).size(card_size));
+                                    ui.add(
+                                        widgets::Card::BACK
+                                            .rotation(rotation)
+                                            .size(card_size)
+                                            .corner_radius(card_corner),
+                                    );
                                     ui.add_space(between_space);
                                     // Discard
                                     let discard_res = ui
                                         .add(
                                             widgets::Card::TEST_FRONT
                                                 .rotation(rotation)
-                                                .size(card_size),
+                                                .size(card_size)
+                                                .corner_radius(card_corner),
                                         )
                                         .interact(Sense::click());
                                     if discard_res.clicked() {
@@ -197,10 +209,19 @@ impl Widget for BoardHalf<'_> {
                         ui.with_layout(v_layout, |ui| {
                             ui.add_space(space_xs.y);
                             // Active
-                            ui.add(widgets::Card::TEST_FRONT.rotation(rotation).size(card_size))
-                                .on_hover_ui(|ui| {
-                                    ui.add(widgets::Card::TEST_FRONT.size(card_size_mag));
-                                });
+                            ui.add(
+                                widgets::Card::TEST_FRONT
+                                    .rotation(rotation)
+                                    .size(card_size)
+                                    .corner_radius(card_corner),
+                            )
+                            .on_hover_ui(|ui| {
+                                ui.add(
+                                    widgets::Card::TEST_FRONT
+                                        .size(card_size_mag)
+                                        .corner_radius(card_corner_mag),
+                                );
+                            });
                             ui.add_space(space_xs.y);
                             // Bench
                             let cards: Vec<Option<u8>> = vec![
@@ -234,6 +255,7 @@ impl Widget for BoardHalf<'_> {
                                 ui.allocate_ui(Vec2::new(bench_width, bench_height), |ui| {
                                     egui::Frame::new()
                                         .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
+                                        .corner_radius(card_corner)
                                         .inner_margin(margin_sm)
                                         .show(ui, |ui| {
                                             for (i, card) in cards.iter().enumerate() {
@@ -242,12 +264,14 @@ impl Widget for BoardHalf<'_> {
                                                         ui.add(
                                                             widgets::Card::TEST_FRONT
                                                                 .rotation(rotation)
-                                                                .size(card_size),
+                                                                .size(card_size)
+                                                                .corner_radius(card_corner),
                                                         )
                                                         .on_hover_ui(|ui| {
                                                             ui.add(
                                                                 widgets::Card::TEST_FRONT
-                                                                    .size(card_size_mag),
+                                                                    .size(card_size_mag)
+                                                                    .corner_radius(card_corner_mag),
                                                             );
                                                         });
                                                     }
@@ -255,7 +279,8 @@ impl Widget for BoardHalf<'_> {
                                                         ui.add(
                                                             widgets::Card::EMPTY
                                                                 .rotation(rotation)
-                                                                .size(card_size),
+                                                                .size(card_size)
+                                                                .corner_radius(card_corner),
                                                         );
                                                     }
                                                 }
@@ -299,7 +324,11 @@ impl Widget for BoardHalf<'_> {
                                         // Purposely no rotation as that's how it'd look when someone else is holding the cards upright
                                         match self.half {
                                             HalfType::Player => {
-                                                ui.add(widgets::Card::TEST_FRONT.size(card_size));
+                                                ui.add(
+                                                    widgets::Card::TEST_FRONT
+                                                        .size(card_size)
+                                                        .corner_radius(card_corner),
+                                                );
                                                 // Calculate and draw interaction area
                                                 let interact_width = if i != cards.len() - 1 {
                                                     card_size.x / 2.0
@@ -315,12 +344,17 @@ impl Widget for BoardHalf<'_> {
                                                 interact_res.on_hover_ui(|ui| {
                                                     ui.add(
                                                         widgets::Card::TEST_FRONT
-                                                            .size(card_size_mag),
+                                                            .size(card_size_mag)
+                                                            .corner_radius(card_corner_mag),
                                                     );
                                                 });
                                             }
                                             HalfType::Opponent => {
-                                                ui.add(widgets::Card::BACK.size(card_size));
+                                                ui.add(
+                                                    widgets::Card::BACK
+                                                        .size(card_size)
+                                                        .corner_radius(card_corner),
+                                                );
                                             }
                                         }
                                     });
@@ -347,7 +381,11 @@ impl Widget for BoardHalf<'_> {
                     scroll_area.show(ui, |ui| {
                         ui.with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
                             for (i, _card) in discard.iter().enumerate() {
-                                ui.add(widgets::Card::TEST_FRONT.size(card_size_mag));
+                                ui.add(
+                                    widgets::Card::TEST_FRONT
+                                        .size(card_size_mag)
+                                        .corner_radius(card_corner_mag),
+                                );
                                 if i != discard.len() - 1 {
                                     ui.add_space(space_sm.y);
                                 }
