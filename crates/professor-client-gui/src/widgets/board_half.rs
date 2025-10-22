@@ -337,8 +337,8 @@ impl Widget for BoardHalf<'_> {
                 .frame(egui::Frame::popup(&style).inner_margin(margin_sm))
                 .show(ui.ctx(), |ui| {
                     let mut scroll_area = ScrollArea::horizontal()
-                        .min_scrolled_width(self.sizes.modal_width)
-                        .max_width(self.sizes.modal_width);
+                        .min_scrolled_width(self.sizes.discard_modal_width)
+                        .max_width(self.sizes.discard_modal_width);
                     if half_state.init_modal {
                         scroll_area = scroll_area.horizontal_scroll_offset(0.0);
                         half_state.init_modal = false;
