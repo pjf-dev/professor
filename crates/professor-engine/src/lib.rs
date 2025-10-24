@@ -1,8 +1,13 @@
 mod actions;
 mod agent;
-pub mod game;
-pub mod game_state;
+mod game;
+mod game_state;
 mod observation;
 mod step_result;
 
-pub use professor_core::*;
+pub use actions::*;
+pub use agent::*;
+pub use game::*;
+pub use game_state::*;
+pub use observation::*;
+pub use step_result::*;

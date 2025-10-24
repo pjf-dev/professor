@@ -13,6 +13,7 @@ professor-core = { path = "../professor-core", features = ["bitcode"] }
 thiserror = { workspace = true }
 serde_json = { workspace = true }
 clap = { version = "4.5.47", features = ["derive"], optional = true }
+wild = "2.2.1"
 bitcode = { workspace = true, optional = true }
 
 [features]

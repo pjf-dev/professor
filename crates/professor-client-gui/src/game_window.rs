@@ -6,7 +6,9 @@ use egui::{
     Align, Button, Color32, Frame, Layout, Modal, Popup, Rect, RichText, ScrollArea, Stroke,
     UiKind, ViewportCommand,
 };
+use professor_core::CardDB;
 use std::iter::repeat_n;
+use std::sync::Arc;
 
 /// Essentially acts as a cache for computed sizes to avoid recalculating sizes every frame
 #[derive(Default)]
@@ -36,14 +38,16 @@ pub struct GameWindow {
     sized: bool,
     sizes: Sizes,
     mulligans: (bool, Option<Vec<Vec<u8>>>, MulliganModalSizes), // init, mulligans, sizing
+    card_db: Arc<CardDB>,
 }
 
 impl GameWindow {
-    pub fn new() -> Self {
+    pub fn new(card_db: Arc<CardDB>) -> Self {
         Self {
             sized: false,
             sizes: Default::default(),
             mulligans: (false, None, Default::default()),
+            card_db,
         }
     }
 

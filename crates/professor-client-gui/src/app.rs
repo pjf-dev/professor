@@ -1,5 +1,8 @@
+use crate::setup_window::SetupState;
 use crate::{GameWindow, SetupWindow};
 use egui::{Margin, Vec2};
+use professor_core::CardDB;
+use std::sync::Arc;
 
 pub enum AppWindow {
     Setup(SetupWindow),
@@ -22,7 +25,10 @@ impl App {
     const STORAGE_KEY: &'static str = "app";
 
     /// Called once before the first frame.
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Result<Self, bitcode::Error> {
+        // Load cards
+        let card_db = bitcode::decode::<CardDB>(include_bytes!(env!("CARD_DB")))?;
+
         // This is also where you can customize the look and feel of egui using
         // `cc.egui_ctx.set_visuals` and `cc.egui_ctx.set_fonts`.
         cc.egui_ctx.all_styles_mut(|style| {
@@ -36,16 +42,17 @@ impl App {
         // Load previous app state (if any).
         // Note that you must enable the `persistence` feature for this to work.
         let setup_window = if let Some(storage) = cc.storage
-            && let Some(Some(setup_window)) =
-                eframe::get_value::<Option<SetupWindow>>(storage, Self::STORAGE_KEY)
+            && let Some(Some(setup_state)) =
+                eframe::get_value::<Option<SetupState>>(storage, Self::STORAGE_KEY)
         {
-            setup_window
+            SetupWindow::new_with_state(Arc::new(card_db), setup_state)
         } else {
-            SetupWindow::default()
+            SetupWindow::new(Arc::new(card_db))
         };
-        Self {
+
+        Ok(Self {
             window: AppWindow::Setup(setup_window),
-        }
+        })
     }
 }
 
@@ -58,9 +65,9 @@ impl eframe::App for App {
     /// Called by the framework to save state before shutdown.
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         if let AppWindow::Setup(setup_window) = &mut self.window {
-            eframe::set_value(storage, Self::STORAGE_KEY, &Some(setup_window));
+            eframe::set_value(storage, Self::STORAGE_KEY, &Some(&setup_window.state));
         } else {
-            eframe::set_value(storage, Self::STORAGE_KEY, &None::<SetupWindow>);
+            eframe::set_value(storage, Self::STORAGE_KEY, &None::<SetupState>);
         }
     }
 }

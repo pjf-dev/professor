@@ -4,7 +4,7 @@ use eframe::UserEvent;
 use winit::event_loop::{ControlFlow, EventLoop};
 
 #[cfg(any(target_family = "windows", target_os = "linux", target_os = "macos"))]
-fn main() -> eframe::Result {
+fn main() -> anyhow::Result<()> {
     env_logger::init(); // Log to stderr (if you run with `RUST_LOG=debug`).
 
     let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
@@ -31,7 +31,7 @@ fn main() -> eframe::Result {
     let mut app = eframe::create_native(
         "PTCG Professor",
         native_options,
-        Box::new(|cc| Ok(Box::new(professor_client_gui::App::new(cc)))),
+        Box::new(|cc| Ok(Box::new(professor_client_gui::App::new(cc)?))),
         &event_loop,
     );
 
