@@ -1,11 +1,23 @@
 use bitflags::bitflags;
 
+#[derive(Debug, Eq, PartialEq, Hash, Clone)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+pub struct CardID {
+    pub set: String,
+    pub number: u16,
+}
+
+impl CardID {
+    pub fn new(set: String, number: u16) -> Self {
+        Self { set, number }
+    }
+}
+
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct Card {
     pub name: String,
-    pub set_code: String,
-    pub id: u16, // number
+    pub id: CardID,
     pub data: CardData,
 }
 

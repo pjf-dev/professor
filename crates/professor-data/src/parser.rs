@@ -1,5 +1,5 @@
 use professor_core::{
-    Card, CardDB, CardData, Energy, EnergyType, Pokemon, PokemonAttribute, PokemonStage,
+    Card, CardDB, CardData, CardID, Energy, EnergyType, Pokemon, PokemonAttribute, PokemonStage,
     SpecialEnergy, Trainer, TrainerAttribute, TrainerType,
 };
 use serde_json::{Map, Value};
@@ -44,7 +44,7 @@ pub fn parse(raw_cards: &[Value]) -> ParseData {
         })
         .collect::<Vec<Card>>();
     ParseData {
-        cards: CardDB { cards },
+        cards: CardDB::new(cards),
         errors,
     }
 }
@@ -89,6 +89,8 @@ fn parse_card(card: &Value) -> ParseResult<Card> {
         .parse()
         .or(Err(ParseError::InvalidCardData("number", "u16")))?;
 
+    let card_id = CardID::new(set_code, id);
+
     let name_str = get_str(card, "name")?;
     let name = name_str.to_string();
 
@@ -110,8 +112,7 @@ fn parse_card(card: &Value) -> ParseResult<Card> {
     };
     Ok(Card {
         name,
-        set_code,
-        id,
+        id: card_id,
         data,
     })
 }
