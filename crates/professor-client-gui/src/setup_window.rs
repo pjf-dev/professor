@@ -1,8 +1,7 @@
-use crate::GameWindow;
 use eframe::emath::{Pos2, Vec2};
-use egui::{Modal, RichText, UiKind, ViewportCommand};
-use professor_core::{Card, CardDB, CardID};
-use std::sync::Arc;
+use egui::{Modal, UiKind, ViewportCommand};
+use professor_core::{CardDB, CardID, SharedCard};
+use professor_engine::Game;
 
 // Main window state
 #[derive(serde::Deserialize, serde::Serialize, Default)]
@@ -14,31 +13,31 @@ pub struct SetupState {
 
 pub struct SetupWindow {
     sized: bool,
-    card_db: Arc<CardDB>,
     pub(crate) state: SetupState,
     error_modal: (Option<String>, Option<String>),
-
-    #[cfg(debug_assertions)]
-    debug_game_window: Option<GameWindow>,
+    //
+    // #[cfg(debug_assertions)]
+    // debug_game_window: Option<GameWindow>,
 }
 
 impl SetupWindow {
-    pub fn new(card_db: Arc<CardDB>) -> Self {
-        Self::new_with_state(card_db, SetupState::default())
+    pub fn new() -> Self {
+        Self::new_with_state(SetupState::default())
     }
 
-    pub fn new_with_state(card_db: Arc<CardDB>, state: SetupState) -> Self {
+    pub fn new_with_state(state: SetupState) -> Self {
         Self {
             sized: false,
-            card_db,
             state,
             error_modal: (None, None),
-            #[cfg(debug_assertions)]
-            debug_game_window: None,
+            // #[cfg(debug_assertions)]
+            // debug_game_window: None,
         }
     }
 
-    pub fn update(&mut self, ctx: &egui::Context) {
+    pub fn update(&mut self, ctx: &egui::Context) -> Option<Game> {
+        let mut game = None;
+
         if !self.sized {
             let monitor_size = ctx.input(|i| i.viewport().monitor_size.unwrap());
             // println!("monitor_size: {:?}", monitor_size);
@@ -83,23 +82,23 @@ impl SetupWindow {
             .show_separator_line(false)
             .frame(egui::Frame::new().fill(style.visuals.window_fill))
             .show(ctx, |ui| {
-                #[cfg(debug_assertions)]
-                {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new("⚠ Debug build ⚠")
-                                .small()
-                                .color(ui.visuals().warn_fg_color),
-                        )
-                        .sense(egui::Sense::click()),
-                    )
-                    .context_menu(|ui| {
-                        if ui.add(egui::Button::new("Open Game Window")).clicked() {
-                            self.debug_game_window =
-                                Some(GameWindow::new(Arc::clone(&self.card_db)));
-                        }
-                    });
-                }
+                // #[cfg(debug_assertions)]
+                // {
+                //     ui.add(
+                //         egui::Label::new(
+                //             RichText::new("⚠ Debug build ⚠")
+                //                 .small()
+                //                 .color(ui.visuals().warn_fg_color),
+                //         )
+                //         .sense(egui::Sense::click()),
+                //     )
+                //     .context_menu(|ui| {
+                //         if ui.add(egui::Button::new("Open Game Window")).clicked() {
+                //             self.debug_game_window =
+                //                 Some(GameWindow::new(Arc::clone(&self.card_db)));
+                //         }
+                //     });
+                // }
 
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
                     // egui::warn_if_debug_build(ui);
@@ -154,15 +153,19 @@ impl SetupWindow {
                     );
 
                     if play_res.clicked() {
-                        let p1_deck = parse_deck(&self.state.p1_deck, &self.card_db);
-                        let p2_deck = parse_deck(&self.state.p2_deck, &self.card_db);
+                        // We can safely drop card_db after passing SharedCards to the game engine, freeing memory of unused cards
+                        let card_db =
+                            bitcode::decode::<CardDB>(include_bytes!(env!("CARD_DB"))).unwrap();
+                        let p1_deck = parse_deck(&self.state.p1_deck, &card_db);
+                        let p2_deck = parse_deck(&self.state.p2_deck, &card_db);
 
-                        if let Ok(p1_deck) = p1_deck
-                            && let Ok(p2_deck) = p2_deck
-                        {
-                            // Start game | TODO
+                        let decks = (p1_deck, p2_deck);
+
+                        if let (Ok(p1_deck), Ok(p2_deck)) = decks {
+                            // Tell app to start game
+                            game = Some(Game::new(p1_deck, p2_deck));
                         } else {
-                            self.error_modal = (p1_deck.err(), p2_deck.err());
+                            self.error_modal = (decks.0.err(), decks.1.err());
                         }
                     }
                 });
@@ -193,39 +196,41 @@ impl SetupWindow {
         }
 
         // Render debug game window
-        #[cfg(debug_assertions)]
-        {
-            if self.debug_game_window.is_some() {
-                ctx.show_viewport_immediate(
-                    egui::ViewportId::from_hash_of("debug_game_window"),
-                    egui::ViewportBuilder::default()
-                        .with_visible(false) // prevents initial visual glitchyness
-                        .with_title("PTCG Professor | Debug Game")
-                        .with_inner_size([760.0, 480.0])
-                        .with_min_inner_size([760.0, 480.0]),
-                    |ctx, class| {
-                        assert!(
-                            class == egui::ViewportClass::Immediate,
-                            "This egui backend doesn't support multiple viewports"
-                        );
+        // #[cfg(debug_assertions)]
+        // {
+        //     if self.debug_game_window.is_some() {
+        //         ctx.show_viewport_immediate(
+        //             egui::ViewportId::from_hash_of("debug_game_window"),
+        //             egui::ViewportBuilder::default()
+        //                 .with_visible(false) // prevents initial visual glitchyness
+        //                 .with_title("PTCG Professor | Debug Game")
+        //                 .with_inner_size([760.0, 480.0])
+        //                 .with_min_inner_size([760.0, 480.0]),
+        //             |ctx, class| {
+        //                 assert!(
+        //                     class == egui::ViewportClass::Immediate,
+        //                     "This egui backend doesn't support multiple viewports"
+        //                 );
+        //
+        //                 self.debug_game_window.as_mut().unwrap().update(ctx);
+        //
+        //                 if ctx.input(|i| i.viewport().close_requested()) {
+        //                     self.debug_game_window = None;
+        //                     ctx.send_viewport_cmd_to(
+        //                         ctx.parent_viewport_id(),
+        //                         egui::ViewportCommand::Focus,
+        //                     );
+        //                 }
+        //             },
+        //         );
+        //     }
+        // }
 
-                        self.debug_game_window.as_mut().unwrap().update(ctx);
-
-                        if ctx.input(|i| i.viewport().close_requested()) {
-                            self.debug_game_window = None;
-                            ctx.send_viewport_cmd_to(
-                                ctx.parent_viewport_id(),
-                                egui::ViewportCommand::Focus,
-                            );
-                        }
-                    },
-                );
-            }
-        }
+        game
     }
 }
 
-fn parse_deck<'a>(deck_str: &str, card_db: &'a CardDB) -> Result<[&'a Card; 60], String> {
+fn parse_deck(deck_str: &str, card_db: &CardDB) -> Result<[SharedCard; 60], String> {
     // Example Deck
     // sv1-82:3
     // sv1-245:3
@@ -242,16 +247,18 @@ fn parse_deck<'a>(deck_str: &str, card_db: &'a CardDB) -> Result<[&'a Card; 60],
     // sv1-191:3
     // sv1-196:4
     // sve-5:14
-    let mut deck: Vec<&'a Card> = Vec::with_capacity(60);
+    let mut deck: Vec<SharedCard> = Vec::with_capacity(60);
     for line in deck_str.lines() {
         let line = line.trim();
         if let Some((set_code, rest)) = line.split_once('-')
             && let Some((id_str, count_str)) = rest.split_once(':')
             && let Ok(id) = id_str.parse::<u16>()
             && let Ok(count) = count_str.parse::<u8>()
-            && let Some(card) = card_db.find_by_id(&CardID::new(set_code.to_string(), id))
         {
-            deck.append(&mut [card].repeat(count as usize))
+            match card_db.find_by_id(&CardID::new(set_code, id)) {
+                Some(card) => deck.extend(std::iter::repeat_n(card, count as usize)),
+                None => return Err("Deck contains invalid cards".to_string()),
+            }
         }
     }
     deck.try_into()

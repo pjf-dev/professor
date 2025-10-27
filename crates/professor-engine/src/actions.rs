@@ -12,7 +12,8 @@ pub enum Action {
     },
     PlayBasicPokemon {
         hand_index: u8,
-    }, // Always plays to bench
+        bench_index: u8,
+    },
     EvolvePokemon {
         hand_index: u8,
         target_pokemon: PokemonTarget,
@@ -48,20 +49,23 @@ pub enum Action {
     },
     Retreat {
         energy_indices: Vec<u8>,
+        bench_index: u8,
     }, // Indices of energy to discard from active Pokemon
 
     // Turn management
-    EndTurn,
-    Pass, // Skip optional action
+    Pass,
+
+    Resign,
+    Panic, // Designates agent is in a panic state and game should end abruptly
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub enum PokemonTarget {
     Active,
     Bench(u8), // Bench index (0-4)
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ChoiceSpec {
     // Card drawing and setup
     Draw(u8),
@@ -73,7 +77,7 @@ pub enum ChoiceSpec {
     },
     PlayBasicPokemon {
         hand_indices: Vec<u8>,
-        bench_slots_available: u8,
+        bench_slots_available: Vec<u8>,
     },
     EvolvePokemon {
         hand_indices: Vec<u8>,
@@ -110,6 +114,7 @@ pub enum ChoiceSpec {
     },
     Retreat {
         required_energy: u8,
+        bench_indices: Vec<u8>,
     },
 
     // Turn management
@@ -117,7 +122,7 @@ pub enum ChoiceSpec {
     Pass,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct AttackChoice {
     pub attack_index: u8,
     pub attack_name: String,

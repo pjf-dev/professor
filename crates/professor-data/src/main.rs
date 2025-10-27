@@ -1,4 +1,4 @@
-use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use professor_data::bin::*;
 
 #[derive(Parser, Debug)]

@@ -8,8 +8,11 @@ pub struct CardID {
 }
 
 impl CardID {
-    pub fn new(set: String, number: u16) -> Self {
-        Self { set, number }
+    pub fn new(set: &str, number: u16) -> Self {
+        Self {
+            set: set.into(),
+            number,
+        }
     }
 }
 
@@ -18,6 +21,7 @@ impl CardID {
 pub struct Card {
     pub name: String,
     pub id: CardID,
+    pub img_url: String,
     pub data: CardData,
 }
 
@@ -40,7 +44,7 @@ pub enum Energy {
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct SpecialEnergy {}
 
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum EnergyType {
     Grass,

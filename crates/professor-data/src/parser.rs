@@ -83,7 +83,6 @@ fn parse_card(card: &Value) -> ParseResult<Card> {
         .split_once('-')
         .ok_or(ParseError::InvalidCardData("id", "set code"))?
         .0;
-    let set_code = set_code.to_string();
 
     let id: u16 = get_str(card, "number")?
         .parse()
@@ -93,6 +92,12 @@ fn parse_card(card: &Value) -> ParseResult<Card> {
 
     let name_str = get_str(card, "name")?;
     let name = name_str.to_string();
+
+    let images = card
+        .get("images")
+        .and_then(|i| i.as_object())
+        .ok_or(ParseError::InvalidCardData("images", "object"))?;
+    let img_url = get_str(images, "large")?.to_string();
 
     let data = match get_str(card, "supertype")? {
         "Pokémon" => parse_pokemon(card).map(CardData::Pokemon),
@@ -114,6 +119,7 @@ fn parse_card(card: &Value) -> ParseResult<Card> {
         name,
         id: card_id,
         data,
+        img_url,
     })
 }
 
