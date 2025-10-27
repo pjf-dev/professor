@@ -8,8 +8,8 @@ all-features = true
 targets = ["x86_64-unknown-linux-gnu"]
 
 [dependencies]
-professor-engine = { path = "../professor-engine" }
-professor-core = { path = "../professor-core", features = ["bitcode"]}
+professor-engine = { path = "../professor-engine", features = ["multi-thread"] }
+professor-core = { path = "../professor-core", features = ["bitcode", "multi-thread"]}
 bitcode.workspace = true
 anyhow.workspace = true
 egui = "0.33"
@@ -21,6 +21,8 @@ eframe = { version = "0.33", default-features = false, features = [
 #log = "0.4.27"
 serde = { workspace = true, features = ["derive"] }
 egui_extras = { version = "0.33.0", features = ["all_loaders"] }
+crossbeam-channel = "0.5.15"
+rand.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 env_logger = "0.11.8"

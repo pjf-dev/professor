@@ -1,4 +1,4 @@
-use egui::{CornerRadius, Direction, ImageSource, Response, Ui, Vec2};
+use egui::{CornerRadius, ImageSource, Response, Ui, Vec2};
 
 #[derive(Clone, Default)]
 pub struct Card<'a> {
@@ -17,14 +17,6 @@ impl<'a> Card<'a> {
         size: None,
         highlight: false,
         source: Some(BACK_IMG),
-        corner_radius: CornerRadius::ZERO,
-    };
-
-    pub const TEST_FRONT: Self = Self {
-        rotation: 0.0,
-        size: None,
-        highlight: false,
-        source: Some(egui::include_image!("../../assets/223_hires_testing.png")),
         corner_radius: CornerRadius::ZERO,
     };
 
@@ -84,14 +76,15 @@ impl egui::Widget for Card<'_> {
                             .rotate(self.rotation, Vec2::splat(0.5)),
                     );
                 } else {
-                    match ui.layout().main_dir {
-                        Direction::TopDown | Direction::BottomUp => {
-                            ui.add_space(size.y);
-                        }
-                        Direction::LeftToRight | Direction::RightToLeft => {
-                            ui.add_space(size.x);
-                        }
-                    }
+                    ui.set_min_size(size);
+                    // match ui.layout().main_dir {
+                    //     Direction::TopDown | Direction::BottomUp => {
+                    //         ui.add_space(size.y);
+                    //     }
+                    //     Direction::LeftToRight | Direction::RightToLeft => {
+                    //         ui.add_space(size.x);
+                    //     }
+                    // }
                 }
             })
             .response

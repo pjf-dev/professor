@@ -2,31 +2,27 @@ use crate::actions::{Action, AttackChoice, ChoiceSpec, PokemonTarget};
 use crate::agent::PlayerAgent;
 use crate::game_state::{GPokemon, GameState, PlayerState};
 use crate::step_result::{ActiveDiff, BenchDiff, CardVecDiff, Diff, PokemonDiff, StepResult};
-use professor_core::{Card, CardDB, CardData, PlayerID, PokemonStage, StatusFlags};
+use crate::{GCard, GEnergy, GTrainer};
+use professor_core::{Card, CardData, PlayerID, PokemonStage, SharedCard, StatusFlags};
 use rand::Rng;
 
-pub struct Game<'a, R: Rng> {
-    _card_db: &'a CardDB,
-    rng: R,
-    agents: [Box<dyn PlayerAgent>; 2],
-    state: GameState<'a>,
+// #[cfg(not(feature = "multi-thread"))]
+// type CardDB = std::rc::Rc<professor_core::CardDB>;
+// #[cfg(feature = "multi-thread")]
+// type CardDB = std::sync::Arc<professor_core::CardDB>;
+
+pub struct Game {
+    state: GameState,
     choices: Vec<ChoiceSpec>,
 }
 
-impl<'a, R: Rng> Game<'a, R> {
-    pub fn new(
-        card_db: &'a CardDB,
-        p1: ([&'a Card; 60], Box<dyn PlayerAgent>),
-        p2: ([&'a Card; 60], Box<dyn PlayerAgent>),
-        rng: R,
-    ) -> Self {
+impl Game {
+    //card_db: &'a CardDB,
+    pub fn new(p1_deck: [SharedCard; 60], p2_deck: [SharedCard; 60]) -> Self {
         // TODO: Deck validation
-        let p1_state = PlayerState::new(p1.0);
-        let p2_state = PlayerState::new(p2.0);
+        let p1_state = PlayerState::new(p1_deck);
+        let p2_state = PlayerState::new(p2_deck);
         Self {
-            _card_db: card_db,
-            rng,
-            agents: [p1.1, p2.1],
             state: GameState::new(p1_state, p2_state),
             choices: Vec::new(),
         }
@@ -39,35 +35,44 @@ impl<'a, R: Rng> Game<'a, R> {
     ///   - Call step function with agents choice <-- most important stuff is here
     ///   - Update agent w/ step result
     ///   - Repeat until game over
-    pub fn run(mut self) -> Option<PlayerID> {
-        self.setup();
+    pub fn run(
+        mut self,
+        mut p1_agent: impl PlayerAgent,
+        mut p2_agent: impl PlayerAgent,
+        mut rng: impl Rng,
+    ) -> Option<PlayerID> {
+        let mut agents: [&mut dyn PlayerAgent; 2] = [&mut p1_agent, &mut p2_agent];
 
-        // Start game loop
-        loop {
-            // This is literally the whole game loop
-            // Get choices -> Agent decides -> Call step function -> Update agent w/ result -> Repeat
-            self.choices = self.get_choices(); // Save for later checking
-            let turn = self.state.turn;
-            let pid = turn as usize;
-            let opp = pid ^ 1;
-            let action = self.agents[pid].decide(&self.choices);
-            let result = self.step(action);
-            match result {
-                StepResult::Init(_) | StepResult::Mulligan(_) // Should never be reported by game::step
-                | StepResult::Update(_) => {} // Only used for reporting to opponent agent
-                StepResult::Success(diff) => {
-                    let sanitized = diff.iter().map(|diff| diff.sanitize()).collect();
-                    self.agents[pid].update(StepResult::Success(diff));
-                    self.agents[opp].update(StepResult::Update(sanitized));
+        if self.setup(&mut agents, &mut rng) {
+            // Start game loop
+            loop {
+                // This is literally the whole game loop
+                // Get choices -> Agent decides -> Call step function -> Update agent w/ result -> Repeat
+                self.choices = self.get_choices(); // Save for later checking
+                let turn = self.state.turn;
+                let pid = turn as usize;
+                let opp = pid ^ 1;
+                let action = agents[pid].decide(&self.choices);
+                let result = self.step(action);
+                match result {
+                    StepResult::PlayerMulligan(_) | StepResult::OpponentMulligan(_) // Should never be reported by game::step
+                    | StepResult::Update(_) => {} // Only used for reporting to agents
+                    StepResult::Success(diff) => {
+                        let sanitized = diff.iter().map(|diff| diff.sanitize()).collect();
+                        agents[pid].update(StepResult::Success(diff));
+                        agents[opp].update(StepResult::Update(sanitized));
+                    }
+                    StepResult::End(winner) => {
+                        agents[pid].update(result);
+                        // need to flip since StepResult is in perspective of current player
+                        agents[opp].update(StepResult::End(winner.map(|winner| !winner)));
+                        return winner.map(|winner| if winner { turn } else { turn.invert() });
+                    },
+                    StepResult::Rejected => agents[pid].update(result), // Only update player agent whose action got rejected
                 }
-                StepResult::End(winner) => {
-                    self.agents[pid].update(result);
-                    // need to flip since StepResult is in perspective of current player
-                    self.agents[opp].update(StepResult::End(winner.map(|winner| !winner)));
-                    return winner.map(|winner| if winner { turn } else { turn.invert() });
-                },
-                StepResult::Rejected => self.agents[pid].update(result), // Only update player agent whose action got rejected
             }
+        } else {
+            None
         }
     }
 
@@ -80,31 +85,41 @@ impl<'a, R: Rng> Game<'a, R> {
     ///   - Determine mulligan draw and execute
     ///   - Determine starter active pokemon
     ///   - Update players with game state
-    fn setup(&mut self) -> bool {
+    fn setup(&mut self, agents: &mut [&mut dyn PlayerAgent; 2], rng: &mut impl Rng) -> bool {
         if self.state.started {
             return false; // Maybe throw an error instead
         }
+
         // "Flip coin" deciding first player
-        self.state.turn = if self.rng.random::<bool>() {
+        self.state.turn = if rng.random::<bool>() {
             PlayerID::P1
         } else {
             PlayerID::P2
         };
         // Initially shuffle and draw cards for both players, noting mulligans
-        let p1_mulligans = self.state.player_state[0].init_draw_and_check(&mut self.rng);
-        let p2_mulligans = self.state.player_state[1].init_draw_and_check(&mut self.rng);
+        let (p1_hand_diff, p1_mulligans) = self.state.player_state[0].init_draw_and_check(rng);
+        let (p2_hand_diff, p2_mulligans) = self.state.player_state[1].init_draw_and_check(rng);
+
+        // Update agents with their hands and mulligans
+        let p1_hand_sanitized = p1_hand_diff.sanitize();
+        agents[0].update(StepResult::Update(vec![p1_hand_diff]));
+        agents[1].update(StepResult::Update(vec![p1_hand_sanitized]));
+
+        let p2_hand_sanitized = p2_hand_diff.sanitize();
+        agents[1].update(StepResult::Update(vec![p2_hand_diff]));
+        agents[0].update(StepResult::Update(vec![p2_hand_sanitized]));
 
         // determine draws, negative indicates p1 draws, positive indicates p2 draws
         let draws: isize = p1_mulligans.len() as isize - p2_mulligans.len() as isize;
 
         // Display mulliganed hands to both players
         if !p1_mulligans.is_empty() {
-            self.agents[0].update(StepResult::Mulligan(&p1_mulligans));
-            self.agents[1].update(StepResult::Mulligan(&p1_mulligans));
+            agents[0].update(StepResult::PlayerMulligan(p1_mulligans.clone()));
+            agents[1].update(StepResult::OpponentMulligan(p1_mulligans));
         }
         if !p2_mulligans.is_empty() {
-            self.agents[1].update(StepResult::Mulligan(&p2_mulligans));
-            self.agents[0].update(StepResult::Mulligan(&p2_mulligans));
+            agents[1].update(StepResult::PlayerMulligan(p2_mulligans.clone()));
+            agents[0].update(StepResult::OpponentMulligan(p2_mulligans));
         }
         // Request draws for player with least mulligans
         if draws != 0 {
@@ -117,22 +132,20 @@ impl<'a, R: Rng> Game<'a, R> {
             } as u8;
             let choice = vec![ChoiceSpec::Draw(draws)];
             loop {
-                let action = self.agents[pid].decide(&choice);
+                let action = agents[pid].decide(&choice);
                 if let Action::Draw(n) = action {
-                    self.state.player_state[pid].draw(n);
+                    let diff = self.state.player_state[pid].draw(n);
+                    agents[1].update(StepResult::Update(vec![diff.sanitize()]));
+                    agents[0].update(StepResult::Update(vec![diff]));
                     break;
+                } else if let Action::Panic = action {
+                    return false;
                 } // continue looping until proper action is taken
             }
         }
 
-        // Update both agents with initial state
-        let p1_obs = self.state.observe(PlayerID::P1);
-        self.agents[0].update(StepResult::Init(p1_obs));
-        let p2_obs = self.state.observe(PlayerID::P2);
-        self.agents[1].update(StepResult::Init(p2_obs));
-
         // Choose initial active & benched pokemon
-        for (i, agent) in self.agents.iter_mut().enumerate() {
+        for (i, agent) in agents.iter_mut().enumerate() {
             let player = &mut self.state.player_state[i];
             let mut basic_pokemon_indices = player.find_basic_pokemon_in_hand(); // Never empty due to initial draw check
             let choice = vec![ChoiceSpec::PlayStarterPokemon {
@@ -156,42 +169,55 @@ impl<'a, R: Rng> Game<'a, R> {
                         ActiveDiff::Added(g_pokemon.unwrap()),
                     )]));
                     break;
+                } else if let Action::Panic = action {
+                    return false;
+                } else {
+                    agent.update(StepResult::Rejected)
                 }
             }
             // choose benched (if available)
             let mut choices: Option<Vec<ChoiceSpec>> = None;
-            while !basic_pokemon_indices.is_empty() && player.bench.len() < 5 {
+            while !basic_pokemon_indices.is_empty() && !player.bench_full() {
                 if choices.is_none() {
                     choices = Some(vec![
                         ChoiceSpec::PlayBasicPokemon {
                             hand_indices: basic_pokemon_indices.clone(),
-                            bench_slots_available: (5 - player.bench.len()) as u8,
+                            bench_slots_available: player.available_bench_slots(),
                         },
                         ChoiceSpec::Pass, // can choose to not bench any
                     ]);
                 }
                 let action = agent.decide(choices.as_ref().unwrap()); // Safe unwrap since we always set choices if none
-                match action {
-                    Action::Pass => break, // do nothing and continue to next part of setup
-                    Action::PlayBasicPokemon { hand_index } => {
-                        let base = player.hand.remove(hand_index as usize);
-                        basic_pokemon_indices
-                            .remove(basic_pokemon_indices.binary_search(&hand_index).unwrap());
-                        let g_pokemon = GPokemon::new(base).unwrap();
-                        // Update player with new bench, opponent updated later
-                        player.bench.push(g_pokemon.clone());
-                        agent.update(StepResult::Success(vec![Diff::PlayerActive(
-                            ActiveDiff::Added(g_pokemon),
-                        )]));
-                        choices = None;
+                if is_valid_action(choices.as_ref().unwrap(), &action) {
+                    match action {
+                        Action::Pass => break, // do nothing and continue to next part of setup
+                        Action::PlayBasicPokemon {
+                            hand_index,
+                            bench_index,
+                        } => {
+                            let base = player.hand.remove(hand_index as usize);
+                            basic_pokemon_indices
+                                .remove(basic_pokemon_indices.binary_search(&hand_index).unwrap());
+                            let g_pokemon = GPokemon::new(base).unwrap();
+                            // Update player with new bench, opponent updated later
+                            player
+                                .bench
+                                .get_mut(bench_index as usize)
+                                .replace(&mut Some(g_pokemon.clone()));
+                            agent.update(StepResult::Success(vec![Diff::PlayerActive(
+                                ActiveDiff::Added(g_pokemon),
+                            )]));
+                            choices = None;
+                        }
+                        Action::Panic => return false,
+                        _ => agent.update(StepResult::Rejected), // Continue looping
                     }
-                    _ => continue, // Continue looping
                 }
             }
         }
 
         // Update agents with opponents active Pokemon and bench
-        for (i, agent) in self.agents.iter_mut().enumerate() {
+        for (i, agent) in agents.iter_mut().enumerate() {
             let opponent = &self.state.player_state[i ^ 1];
             let mut diffs = Vec::with_capacity(opponent.bench.len() + 1);
             diffs.push(Diff::OpponentActive(ActiveDiff::Added(
@@ -200,7 +226,15 @@ impl<'a, R: Rng> Game<'a, R> {
             opponent
                 .bench
                 .iter()
-                .for_each(|card| diffs.push(Diff::OpponentBench(BenchDiff::Added(card.clone()))));
+                .enumerate()
+                .for_each(|(bench_index, card)| {
+                    if let Some(card) = card {
+                        diffs.push(Diff::OpponentBench(BenchDiff::Added(
+                            bench_index,
+                            card.clone(),
+                        )))
+                    }
+                });
             agent.update(StepResult::Update(diffs));
         }
 
@@ -208,9 +242,9 @@ impl<'a, R: Rng> Game<'a, R> {
         true
     }
 
-    fn step(&mut self, action: Action) -> StepResult<'a> {
+    fn step(&mut self, action: Action) -> StepResult {
         // Validate action is in current choices
-        if !self.is_valid_action(&action) {
+        if !is_valid_action(&self.choices, &action) {
             return StepResult::Rejected;
         }
 
@@ -218,7 +252,10 @@ impl<'a, R: Rng> Game<'a, R> {
         let mut diffs = Vec::new();
 
         match action {
-            Action::PlayBasicPokemon { hand_index } => {
+            Action::PlayBasicPokemon {
+                hand_index,
+                bench_index,
+            } => {
                 let player = &mut self.state.player_state[pid];
                 if hand_index as usize >= player.hand.len() || player.bench.len() >= 5 {
                     return StepResult::Rejected;
@@ -229,8 +266,14 @@ impl<'a, R: Rng> Game<'a, R> {
                 ])));
 
                 if let Some(g_pokemon) = GPokemon::new(card) {
-                    player.bench.push(g_pokemon.clone());
-                    diffs.push(Diff::PlayerBench(BenchDiff::Added(g_pokemon)));
+                    player
+                        .bench
+                        .get_mut(bench_index as usize)
+                        .replace(&mut Some(g_pokemon.clone()));
+                    diffs.push(Diff::PlayerBench(BenchDiff::Added(
+                        bench_index as usize,
+                        g_pokemon,
+                    )));
                 } else {
                     return StepResult::Rejected;
                 }
@@ -245,23 +288,22 @@ impl<'a, R: Rng> Game<'a, R> {
                     return StepResult::Rejected;
                 }
 
-                let evolution_card = player.hand[hand_index as usize];
-
                 // Validate evolution before getting mutable reference (inline to avoid borrow conflict)
-                let can_evolve = if let CardData::Pokemon(evolution_pokemon) = &evolution_card.data
+                let can_evolve = if let CardData::Pokemon(evolution_pokemon) =
+                    &player.hand[hand_index as usize].data
                 {
                     if let Some(evolves_from) = &evolution_pokemon.evolves_from {
                         match &target_spec {
                             PokemonTarget::Active => {
                                 if let Some(active) = &player.active_pokemon {
-                                    active.base.name == *evolves_from && !active.evolved
+                                    active.base().name == *evolves_from && !active.evolved
                                 } else {
                                     false
                                 }
                             }
                             PokemonTarget::Bench(idx) => {
-                                if let Some(bench_poke) = player.bench.get(*idx as usize) {
-                                    bench_poke.base.name == *evolves_from && !bench_poke.evolved
+                                if let Some(Some(bench_poke)) = player.bench.get(*idx as usize) {
+                                    bench_poke.base().name == *evolves_from && !bench_poke.evolved
                                 } else {
                                     false
                                 }
@@ -281,7 +323,9 @@ impl<'a, R: Rng> Game<'a, R> {
                 // Now get mutable reference to target Pokemon
                 let target = match &target_spec {
                     PokemonTarget::Active => player.active_pokemon.as_mut(),
-                    PokemonTarget::Bench(idx) => player.bench.get_mut(*idx as usize),
+                    PokemonTarget::Bench(idx) => {
+                        player.bench.get_mut(*idx as usize).and_then(|p| p.as_mut())
+                    }
                 };
 
                 if let Some(target_pokemon) = target {
@@ -292,17 +336,12 @@ impl<'a, R: Rng> Game<'a, R> {
                     ])));
 
                     // Update Pokemon
-                    if let CardData::Pokemon(new_pokemon) = &card.data {
-                        target_pokemon.base = card;
-                        target_pokemon.base_pokemon = new_pokemon;
-                        target_pokemon.current_hp = new_pokemon.base_hp;
+                    if target_pokemon.rebase(card) {
+                        target_pokemon.current_hp = target_pokemon.base_typed().base_hp;
                         target_pokemon.status_flags = StatusFlags::None; // Evolution clears status
                         target_pokemon.evolved = true;
 
-                        let pokemon_diffs = vec![
-                            PokemonDiff::Evolved(card),
-                            PokemonDiff::Status(StatusFlags::None),
-                        ];
+                        let pokemon_diffs = vec![PokemonDiff::Evolved(target_pokemon.clone())];
 
                         match target_spec {
                             PokemonTarget::Active => {
@@ -315,6 +354,8 @@ impl<'a, R: Rng> Game<'a, R> {
                                 )));
                             }
                         }
+                    } else {
+                        return StepResult::Rejected;
                     }
                 } else {
                     return StepResult::Rejected;
@@ -329,7 +370,12 @@ impl<'a, R: Rng> Game<'a, R> {
                         if bench_index >= player.bench.len() as u8 {
                             return StepResult::Rejected;
                         }
-                        let new_active = player.bench.remove(bench_index as usize);
+                        let new_active = player
+                            .bench
+                            .get_mut(bench_index as usize)
+                            .unwrap()
+                            .take()
+                            .unwrap();
                         player.active_pokemon = Some(new_active);
                         diffs.push(Diff::PlayerBench(BenchDiff::Removed(bench_index as usize)));
                         diffs.push(Diff::PlayerActive(ActiveDiff::Added(
@@ -348,23 +394,24 @@ impl<'a, R: Rng> Game<'a, R> {
                     return StepResult::Rejected;
                 }
 
-                let card = player.hand[hand_index as usize];
-                if let CardData::Energy(energy) = &card.data {
+                if let CardData::Energy(_) = &player.hand[hand_index as usize].data {
                     let target = match &target_spec {
                         PokemonTarget::Active => player.active_pokemon.as_mut(),
-                        PokemonTarget::Bench(idx) => player.bench.get_mut(*idx as usize),
+                        PokemonTarget::Bench(idx) => {
+                            player.bench.get_mut(*idx as usize).and_then(|p| p.as_mut())
+                        }
                     };
 
                     if let Some(target_poke) = target {
-                        player.hand.remove(hand_index as usize);
-                        target_poke.attached_energy.push((card, energy));
+                        let energy = GEnergy::new(player.hand.remove(hand_index as usize)).unwrap();
+                        target_poke.attached_energy.push(energy.clone());
                         player.played_energy = true;
 
                         diffs.push(Diff::PlayerHand(CardVecDiff::Removed(vec![
                             hand_index as usize,
                         ])));
 
-                        let pokemon_diff = vec![PokemonDiff::EnergyAttached((card, energy))];
+                        let pokemon_diff = vec![PokemonDiff::EnergyAttached(energy)];
                         match target_spec {
                             PokemonTarget::Active => {
                                 diffs.push(Diff::PlayerActive(ActiveDiff::Changed(pokemon_diff)));
@@ -408,17 +455,12 @@ impl<'a, R: Rng> Game<'a, R> {
                                 return StepResult::Rejected;
                             }
                             player.played_stadium = true;
-                            self.state.stadium = Some(card);
+                            // TODO: Move stadium to discard
+                            self.state.stadium = Some(SharedCard::clone(&card));
                             diffs.push(Diff::Stadium(Some(card)));
                         }
                         _ => {}
                     }
-                }
-
-                // Move card to discard (or stadium for Stadium cards)
-                if !matches!(action, Action::PlayStadium { .. }) {
-                    player.discard.push(card);
-                    diffs.push(Diff::PlayerDiscard(CardVecDiff::Added(vec![card])));
                 }
 
                 diffs.push(Diff::PlayerHand(CardVecDiff::Removed(vec![
@@ -436,11 +478,12 @@ impl<'a, R: Rng> Game<'a, R> {
                     return StepResult::Rejected;
                 }
 
-                let card = player.hand[hand_index as usize];
-                if let CardData::Trainer(trainer) = &card.data {
+                if let CardData::Trainer(_) = &player.hand[hand_index as usize].data {
                     let target = match &target_spec {
                         PokemonTarget::Active => player.active_pokemon.as_mut(),
-                        PokemonTarget::Bench(idx) => player.bench.get_mut(*idx as usize),
+                        PokemonTarget::Bench(idx) => {
+                            player.bench.get_mut(*idx as usize).and_then(|p| p.as_mut())
+                        }
                     };
 
                     if let Some(target_poke) = target {
@@ -448,14 +491,15 @@ impl<'a, R: Rng> Game<'a, R> {
                             return StepResult::Rejected;
                         }
 
-                        player.hand.remove(hand_index as usize);
-                        target_poke.attached_tool = Some((card, trainer));
+                        let trainer =
+                            GTrainer::new(player.hand.remove(hand_index as usize)).unwrap();
+                        target_poke.attached_tool = Some(trainer.clone());
 
                         diffs.push(Diff::PlayerHand(CardVecDiff::Removed(vec![
                             hand_index as usize,
                         ])));
 
-                        let pokemon_diff = vec![PokemonDiff::ToolAttached((card, trainer))];
+                        let pokemon_diff = vec![PokemonDiff::ToolAttached(trainer)];
                         match target_spec {
                             PokemonTarget::Active => {
                                 diffs.push(Diff::PlayerActive(ActiveDiff::Changed(pokemon_diff)));
@@ -475,7 +519,10 @@ impl<'a, R: Rng> Game<'a, R> {
                 }
             }
 
-            Action::Retreat { energy_indices } => {
+            Action::Retreat {
+                energy_indices,
+                bench_index,
+            } => {
                 let player = &mut self.state.player_state[pid];
                 if player.retreated || player.active_pokemon.is_none() || player.bench.is_empty() {
                     return StepResult::Rejected;
@@ -492,12 +539,12 @@ impl<'a, R: Rng> Game<'a, R> {
                 }
 
                 // Validate energy count
-                if energy_indices.len() != active.base_pokemon.retreat_cost as usize {
+                if energy_indices.len() != active.base_typed().retreat_cost as usize {
                     return StepResult::Rejected;
                 }
 
                 // Remove energy (in reverse order to maintain indices)
-                let active = player.active_pokemon.as_mut().unwrap();
+                let mut active = player.active_pokemon.take().unwrap();
                 let mut sorted_indices = energy_indices.clone();
                 sorted_indices.sort_unstable_by(|a, b| b.cmp(a));
 
@@ -508,8 +555,18 @@ impl<'a, R: Rng> Game<'a, R> {
                     active.attached_energy.remove(idx as usize);
                 }
 
+                player
+                    .bench
+                    .get_mut(bench_index as usize)
+                    .unwrap()
+                    .replace(active.clone());
+
                 player.retreated = true;
                 diffs.push(Diff::PlayerActive(ActiveDiff::Retreated));
+                diffs.push(Diff::PlayerBench(BenchDiff::Added(
+                    bench_index as usize,
+                    active,
+                )))
 
                 // Note: Agent must choose which bench Pokemon becomes active in next step
             }
@@ -529,12 +586,18 @@ impl<'a, R: Rng> Game<'a, R> {
                 return self.handle_end_turn();
             }
 
-            Action::EndTurn => {
+            Action::Pass => {
                 return self.handle_end_turn();
             }
 
-            Action::Pass => {
-                // Pass does nothing, just return success
+            Action::Resign => {
+                // Player forfeit the game and loses
+                return StepResult::End(Some(false));
+            }
+
+            Action::Panic => {
+                // Game ends abruptly without winner
+                return StepResult::End(None);
             }
 
             // Setup actions shouldn't appear during normal gameplay
@@ -551,89 +614,8 @@ impl<'a, R: Rng> Game<'a, R> {
         StepResult::Success(diffs)
     }
 
-    /// Validate if action is in current choices
-    fn is_valid_action(&self, action: &Action) -> bool {
-        // Basic validation - check if action type matches any choice
-        for choice in &self.choices {
-            match (action, choice) {
-                (
-                    Action::PlayBasicPokemon { hand_index },
-                    ChoiceSpec::PlayBasicPokemon { hand_indices, .. },
-                ) => {
-                    if hand_indices.contains(hand_index) {
-                        return true;
-                    }
-                }
-                (
-                    Action::EvolvePokemon { hand_index, .. },
-                    ChoiceSpec::EvolvePokemon { hand_indices, .. },
-                ) => {
-                    if hand_indices.contains(hand_index) {
-                        return true;
-                    }
-                }
-                (
-                    Action::SetActiveFromBench { bench_index },
-                    ChoiceSpec::SetActiveFromBench { bench_indices },
-                ) => {
-                    if bench_indices.contains(bench_index) {
-                        return true;
-                    }
-                }
-                (
-                    Action::AttachEnergy { hand_index, .. },
-                    ChoiceSpec::AttachEnergy { hand_indices, .. },
-                ) => {
-                    if hand_indices.contains(hand_index) {
-                        return true;
-                    }
-                }
-                (Action::PlayItem { hand_index }, ChoiceSpec::PlayItem { hand_indices }) => {
-                    if hand_indices.contains(hand_index) {
-                        return true;
-                    }
-                }
-                (
-                    Action::PlaySupporter { hand_index },
-                    ChoiceSpec::PlaySupporter { hand_indices },
-                ) => {
-                    if hand_indices.contains(hand_index) {
-                        return true;
-                    }
-                }
-                (Action::PlayStadium { hand_index }, ChoiceSpec::PlayStadium { hand_indices }) => {
-                    if hand_indices.contains(hand_index) {
-                        return true;
-                    }
-                }
-                (
-                    Action::AttachTool { hand_index, .. },
-                    ChoiceSpec::AttachTool { hand_indices, .. },
-                ) => {
-                    if hand_indices.contains(hand_index) {
-                        return true;
-                    }
-                }
-                (Action::Retreat { .. }, ChoiceSpec::Retreat { .. }) => {
-                    return true;
-                }
-                (Action::Attack { .. }, ChoiceSpec::Attack { .. }) => {
-                    return true;
-                }
-                (Action::EndTurn, ChoiceSpec::EndTurn) => {
-                    return true;
-                }
-                (Action::Pass, ChoiceSpec::Pass) => {
-                    return true;
-                }
-                _ => {}
-            }
-        }
-        false
-    }
-
     /// Handle end of turn: switch player, reset flags, draw card
-    fn handle_end_turn(&mut self) -> StepResult<'a> {
+    fn handle_end_turn(&mut self) -> StepResult {
         let mut diffs = Vec::new();
 
         // Switch to next player
@@ -648,7 +630,7 @@ impl<'a, R: Rng> Game<'a, R> {
         if let Some(active) = &mut player.active_pokemon {
             active.evolved = false;
         }
-        for bench_pokemon in &mut player.bench {
+        for bench_pokemon in &mut player.bench.iter_mut().flatten() {
             bench_pokemon.evolved = false;
         }
 
@@ -656,7 +638,7 @@ impl<'a, R: Rng> Game<'a, R> {
         if !player.deck.is_empty() {
             player.draw(1);
             diffs.push(Diff::PlayerHand(CardVecDiff::Added(vec![
-                player.hand.last().unwrap(),
+                SharedCard::clone(player.hand.last().unwrap()),
             ])));
         } else {
             // No cards to draw - opponent wins
@@ -707,22 +689,20 @@ impl<'a, R: Rng> Game<'a, R> {
         choices
     }
 
-    fn get_basic_pokemon_choices(&self, player: &PlayerState<'a>) -> Option<ChoiceSpec> {
+    fn get_basic_pokemon_choices(&self, player: &PlayerState) -> Option<ChoiceSpec> {
         let basic_pokemon_indices = player.find_basic_pokemon_in_hand();
 
         if !basic_pokemon_indices.is_empty() && player.bench.len() < 5 {
-            let bench_slots_available = (5 - player.bench.len()) as u8;
-
             Some(ChoiceSpec::PlayBasicPokemon {
                 hand_indices: basic_pokemon_indices,
-                bench_slots_available,
+                bench_slots_available: player.available_bench_slots(),
             })
         } else {
             None
         }
     }
 
-    fn get_evolution_choices(&self, player: &PlayerState<'a>) -> Option<ChoiceSpec> {
+    fn get_evolution_choices(&self, player: &PlayerState) -> Option<ChoiceSpec> {
         let mut evolution_cards = Vec::new();
         let mut valid_targets = Vec::new();
 
@@ -733,7 +713,7 @@ impl<'a, R: Rng> Game<'a, R> {
             {
                 // Check active Pokemon
                 if let Some(active) = &player.active_pokemon
-                    && active.base.name == *evolves_from
+                    && active.base().name == *evolves_from
                     && !active.evolved
                 {
                     evolution_cards.push(hand_idx as u8);
@@ -742,7 +722,10 @@ impl<'a, R: Rng> Game<'a, R> {
 
                 // Check bench Pokemon
                 for (bench_idx, bench_pokemon) in player.bench.iter().enumerate() {
-                    if bench_pokemon.base.name == *evolves_from && !bench_pokemon.evolved {
+                    if let Some(pokemon) = bench_pokemon
+                        && pokemon.base().name == *evolves_from
+                        && !pokemon.evolved
+                    {
                         if !evolution_cards.contains(&(hand_idx as u8)) {
                             evolution_cards.push(hand_idx as u8);
                         }
@@ -762,7 +745,7 @@ impl<'a, R: Rng> Game<'a, R> {
         }
     }
 
-    fn get_energy_attachment_choices(&self, player: &PlayerState<'a>) -> Option<ChoiceSpec> {
+    fn get_energy_attachment_choices(&self, player: &PlayerState) -> Option<ChoiceSpec> {
         let energy_indices: Vec<u8> = player
             .hand
             .iter()
@@ -800,7 +783,7 @@ impl<'a, R: Rng> Game<'a, R> {
         }
     }
 
-    fn get_trainer_choices(&self, player: &PlayerState<'a>) -> Vec<ChoiceSpec> {
+    fn get_trainer_choices(&self, player: &PlayerState) -> Vec<ChoiceSpec> {
         let mut choices = Vec::new();
         let mut item_indices = Vec::new();
         let mut supporter_indices = Vec::new();
@@ -854,7 +837,9 @@ impl<'a, R: Rng> Game<'a, R> {
             }
 
             for (i, bench_pokemon) in player.bench.iter().enumerate() {
-                if bench_pokemon.attached_tool.is_none() {
+                if let Some(pokemon) = bench_pokemon
+                    && pokemon.attached_tool.is_none()
+                {
                     valid_targets.push(PokemonTarget::Bench(i as u8));
                 }
             }
@@ -870,18 +855,19 @@ impl<'a, R: Rng> Game<'a, R> {
         choices
     }
 
-    fn get_retreat_choice(&self, player: &PlayerState<'a>) -> Option<ChoiceSpec> {
+    fn get_retreat_choice(&self, player: &PlayerState) -> Option<ChoiceSpec> {
         if let Some(active_pokemon) = &player.active_pokemon {
             // Check if Pokemon can retreat (not asleep or paralyzed)
             if !active_pokemon.status_flags.contains(
                 professor_core::StatusFlags::Asleep | professor_core::StatusFlags::Paralyzed,
             ) {
-                let retreat_cost = active_pokemon.base_pokemon.retreat_cost;
+                let retreat_cost = active_pokemon.base_typed().retreat_cost;
                 let available_energy = active_pokemon.attached_energy.len() as u8;
 
                 if available_energy >= retreat_cost && !player.bench.len() <= 5 {
                     return Some(ChoiceSpec::Retreat {
                         required_energy: retreat_cost,
+                        bench_indices: player.available_bench_slots(),
                     });
                 }
             }
@@ -891,7 +877,7 @@ impl<'a, R: Rng> Game<'a, R> {
 
     fn get_available_attacks(
         &self,
-        _active_pokemon: &crate::game_state::GPokemon<'a>,
+        _active_pokemon: &crate::game_state::GPokemon,
     ) -> Vec<AttackChoice> {
         // This is a placeholder - in a full implementation, we'd need to parse attack data
         // from the card data, check energy requirements, etc.
@@ -924,14 +910,14 @@ impl<'a, R: Rng> Game<'a, R> {
     /// Check if a player can legally play a Pokemon evolution
     pub fn can_evolve_pokemon(
         &self,
-        _player: &PlayerState<'a>,
+        _player: &PlayerState,
         evolution_card: &Card,
-        target: &crate::game_state::GPokemon<'a>,
+        target: &GPokemon,
     ) -> bool {
         if let CardData::Pokemon(evolution_pokemon) = &evolution_card.data {
             if let Some(evolves_from) = &evolution_pokemon.evolves_from {
                 // Check if the target Pokemon can be evolved into this card
-                target.base.name == *evolves_from && !target.evolved
+                target.base().name == *evolves_from && !target.evolved
             } else {
                 false
             }
@@ -939,4 +925,90 @@ impl<'a, R: Rng> Game<'a, R> {
             false
         }
     }
+}
+
+/// Validate if action is in current choices
+fn is_valid_action(choices: &Vec<ChoiceSpec>, action: &Action) -> bool {
+    // Panic always valid
+    if let Action::Panic = action {
+        return true;
+    }
+    // Basic validation - check if action type matches any choice
+    for choice in choices {
+        match (action, choice) {
+            (
+                Action::PlayBasicPokemon {
+                    hand_index,
+                    bench_index,
+                },
+                ChoiceSpec::PlayBasicPokemon {
+                    hand_indices,
+                    bench_slots_available,
+                },
+            ) => {
+                if hand_indices.contains(hand_index) && bench_slots_available.contains(bench_index)
+                {
+                    return true;
+                }
+            }
+            (
+                Action::EvolvePokemon { hand_index, .. },
+                ChoiceSpec::EvolvePokemon { hand_indices, .. },
+            ) => {
+                if hand_indices.contains(hand_index) {
+                    return true;
+                }
+            }
+            (
+                Action::SetActiveFromBench { bench_index },
+                ChoiceSpec::SetActiveFromBench { bench_indices },
+            ) => {
+                if bench_indices.contains(bench_index) {
+                    return true;
+                }
+            }
+            (
+                Action::AttachEnergy { hand_index, .. },
+                ChoiceSpec::AttachEnergy { hand_indices, .. },
+            ) => {
+                if hand_indices.contains(hand_index) {
+                    return true;
+                }
+            }
+            (Action::PlayItem { hand_index }, ChoiceSpec::PlayItem { hand_indices }) => {
+                if hand_indices.contains(hand_index) {
+                    return true;
+                }
+            }
+            (Action::PlaySupporter { hand_index }, ChoiceSpec::PlaySupporter { hand_indices }) => {
+                if hand_indices.contains(hand_index) {
+                    return true;
+                }
+            }
+            (Action::PlayStadium { hand_index }, ChoiceSpec::PlayStadium { hand_indices }) => {
+                if hand_indices.contains(hand_index) {
+                    return true;
+                }
+            }
+            (
+                Action::AttachTool { hand_index, .. },
+                ChoiceSpec::AttachTool { hand_indices, .. },
+            ) => {
+                if hand_indices.contains(hand_index) {
+                    return true;
+                }
+            }
+            (Action::Retreat { .. }, ChoiceSpec::Retreat { .. }) => {
+                return true;
+            }
+            (Action::Attack { .. }, ChoiceSpec::Attack { .. }) => {
+                return true;
+            }
+            (Action::Pass, ChoiceSpec::Pass) => {
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
 }
