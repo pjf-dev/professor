@@ -2,7 +2,6 @@ use crate::human_agent::HumanPlayerAgent;
 use crate::setup_window::SetupState;
 use crate::{GameWindow, SetupWindow};
 use egui::{Margin, Vec2, ViewportCommand};
-use std::sync::{Arc, Mutex};
 use std::thread;
 
 pub enum AppWindow {
@@ -45,16 +44,14 @@ impl eframe::App for App {
                 if let Some(game) = setup_window.update(ctx) {
                     // Start game
                     let (p1_step_tx, p1_step_rx) = crossbeam_channel::bounded(0);
-                    let p1_choices = Arc::new(Mutex::new(None));
+                    let (p1_choices_tx, p1_choices_rx) = crossbeam_channel::bounded(0);
                     let (p1_decision_tx, p1_decision_rx) = crossbeam_channel::bounded(0);
-                    let p1_agent =
-                        HumanPlayerAgent::new(p1_step_tx, Arc::clone(&p1_choices), p1_decision_rx);
+                    let p1_agent = HumanPlayerAgent::new(p1_step_tx, p1_choices_tx, p1_decision_rx);
 
                     let (p2_step_tx, p2_step_rx) = crossbeam_channel::bounded(0);
-                    let p2_choices = Arc::new(Mutex::new(None));
+                    let (p2_choices_tx, p2_choices_rx) = crossbeam_channel::bounded(0);
                     let (p2_decision_tx, p2_decision_rx) = crossbeam_channel::bounded(0);
-                    let p2_agent =
-                        HumanPlayerAgent::new(p2_step_tx, Arc::clone(&p2_choices), p2_decision_rx);
+                    let p2_agent = HumanPlayerAgent::new(p2_step_tx, p2_choices_tx, p2_decision_rx);
 
                     // Thread will die when game ends or when either decision_txs are closed
                     thread::spawn(move || {
@@ -68,9 +65,9 @@ impl eframe::App for App {
                         eframe::set_value(storage, Self::STORAGE_KEY, &Some(&setup_window.state));
                     }
 
-                    let game_window = GameWindow::new(p1_step_rx, p1_choices, p1_decision_tx);
+                    let game_window = GameWindow::new(p1_step_rx, p1_choices_rx, p1_decision_tx);
                     let secondary_game_window =
-                        GameWindow::new(p2_step_rx, p2_choices, p2_decision_tx);
+                        GameWindow::new(p2_step_rx, p2_choices_rx, p2_decision_tx);
                     self.window = AppWindow::Game(Box::new(game_window));
                     self.secondary_game_window = Some(Box::new(secondary_game_window));
                 }
