@@ -76,8 +76,13 @@ impl GameWindow {
             let monitor_size = ctx.input(|i| i.viewport().monitor_size.unwrap());
             let window_size = Vec2::new(monitor_size.x * 0.75, monitor_size.y * (8.0 / 9.0));
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(window_size));
-            // ctx.send_viewport_cmd(ViewportCommand::MaxInnerSize(window_size));
-            // ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(window_size));
+            ctx.send_viewport_cmd(ViewportCommand::MaxInnerSize(monitor_size));
+            ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(Vec2::new(760.0, 480.0)));
+            ctx.send_viewport_cmd(ViewportCommand::EnableButtons {
+                close: true,
+                minimized: true,
+                maximize: true,
+            });
             ctx.send_viewport_cmd(ViewportCommand::Resizable(true));
             let pos = Pos2::new(
                 (monitor_size.x - window_size.x) / 2.0, // Center X
