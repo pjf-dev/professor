@@ -9,7 +9,6 @@ use egui::{
 };
 use professor_core::SharedCard;
 use professor_engine::{Action, ChoiceSpec, ObservedGameState, StepResult};
-use std::sync::{Arc, Mutex};
 
 /// Essentially acts as a cache for computed sizes to avoid recalculating sizes every frame
 #[derive(Default)]
@@ -47,7 +46,7 @@ pub struct GameWindow {
     player_mulligans: Option<MulliganStats>,
     opponent_mulligans: Option<MulliganStats>,
     step_rx: Receiver<StepResult>,
-    choices: Arc<Mutex<Option<Vec<ChoiceSpec>>>>,
+    choices_rx: Receiver<Vec<ChoiceSpec>>,
     decision_tx: Sender<Action>,
     player_state: ObservedGameState,
 }
@@ -55,7 +54,7 @@ pub struct GameWindow {
 impl GameWindow {
     pub fn new(
         step_rx: Receiver<StepResult>,
-        choices: Arc<Mutex<Option<Vec<ChoiceSpec>>>>,
+        choices_rx: Receiver<Vec<ChoiceSpec>>,
         decision_tx: Sender<Action>,
     ) -> Self {
         Self {
@@ -65,7 +64,7 @@ impl GameWindow {
             player_mulligans: None,
             opponent_mulligans: None,
             step_rx,
-            choices,
+            choices_rx,
             decision_tx,
             player_state: Default::default(),
         }
@@ -124,6 +123,22 @@ impl GameWindow {
             Err(err) => {
                 match err {
                     TryRecvError::Empty => {} // Simply continue
+                    TryRecvError::Disconnected => {
+                        // Game thread panicked
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
+                }
+            }
+        }
+
+        // Check for new choices and update choice actions
+        match self.choices_rx.try_recv() {
+            Ok(choices) => {
+                // todo
+            }
+            Err(err) => {
+                match err {
+                    TryRecvError::Empty => {} // Continue
                     TryRecvError::Disconnected => {
                         // Game thread panicked
                         ctx.send_viewport_cmd(ViewportCommand::Close);
