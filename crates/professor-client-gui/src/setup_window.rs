@@ -49,12 +49,18 @@ impl SetupWindow {
             ctx.send_viewport_cmd(ViewportCommand::MaxInnerSize(window_size));
             ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(window_size));
             ctx.send_viewport_cmd(ViewportCommand::Resizable(false));
+            ctx.send_viewport_cmd(ViewportCommand::EnableButtons {
+                close: true,
+                minimized: true,
+                maximize: false,
+            });
             // ctx.send_viewport_cmd(ViewportCommand::Visible(true));
             let pos = Pos2::new(
                 (monitor_size.x - window_size.x) / 2.0, // Compute centered X position
                 monitor_size.y * (1.0 / 6.0),
             );
             ctx.send_viewport_cmd(ViewportCommand::OuterPosition(pos));
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
             self.sized = true;
         }
 
