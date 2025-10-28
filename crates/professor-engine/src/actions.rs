@@ -1,4 +1,4 @@
-use professor_core::EnergyType;
+use std::collections::HashMap;
 
 #[derive(Debug)]
 pub enum Action {
@@ -59,7 +59,7 @@ pub enum Action {
     Panic, // Designates agent is in a panic state and game should end abruptly
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
 pub enum PokemonTarget {
     Active,
     Bench(u8), // Bench index (0-4)
@@ -80,8 +80,8 @@ pub enum ChoiceSpec {
         bench_slots_available: Vec<u8>,
     },
     EvolvePokemon {
-        hand_indices: Vec<u8>,
-        valid_targets: Vec<PokemonTarget>,
+        /// Hand index + list of available targets
+        evolution_choices: HashMap<u8, Vec<PokemonTarget>>,
     },
     SetActiveFromBench {
         bench_indices: Vec<u8>,
@@ -118,14 +118,12 @@ pub enum ChoiceSpec {
     },
 
     // Turn management
-    EndTurn,
     Pass,
 }
 
 #[derive(Debug, Clone)]
 pub struct AttackChoice {
     pub attack_index: u8,
-    pub attack_name: String,
-    pub energy_cost: Vec<EnergyType>,
-    pub damage: u16,
+    pub target: Vec<PokemonTarget>,
+    pub energy_cost: u8,
 }

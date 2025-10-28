@@ -9,7 +9,7 @@ pub struct Card<'a> {
     corner_radius: CornerRadius,
 }
 
-const BACK_IMG: ImageSource = egui::include_image!("../../assets/back.png");
+pub const BACK_IMG: ImageSource = egui::include_image!("../../assets/back.png");
 
 impl<'a> Card<'a> {
     pub const BACK: Self = Self {

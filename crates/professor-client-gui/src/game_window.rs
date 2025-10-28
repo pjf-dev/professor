@@ -1,4 +1,4 @@
-use crate::widgets::{BoardHalf, HalfType};
+use crate::widgets::{BoardHalf, CardMod, HalfType};
 use crate::{util, widgets};
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use eframe::emath::{Pos2, Vec2};
@@ -8,7 +8,8 @@ use egui::{
     Stroke, UiKind, ViewportCommand,
 };
 use professor_core::SharedCard;
-use professor_engine::{Action, ChoiceSpec, ObservedGameState, StepResult};
+use professor_engine::{Action, ChoiceSpec, ObservedGameState, PokemonTarget, StepResult};
+use std::collections::HashMap;
 
 /// Essentially acts as a cache for computed sizes to avoid recalculating sizes every frame
 #[derive(Default)]
@@ -23,7 +24,7 @@ pub struct Sizes {
     pub space_md: Vec2,
     pub side_x: f32,
     pub central_x: f32,
-    pub between_space: f32,
+    pub pass_size: f32,
     pub discard_modal_width: f32,
 }
 
@@ -38,6 +39,101 @@ struct MulliganStats {
     mulligans: Vec<Vec<SharedCard>>,
 }
 
+struct Choices {
+    draw: Option<u8>,                                // draw count
+    prize: Option<u8>,                               // prize count
+    play_starter: Option<Vec<u8>>,                   // hand indexes
+    play_basic: Option<(Vec<u8>, Vec<u8>)>,          // hand indexes, bench indexes
+    evolve: Option<HashMap<u8, Vec<PokemonTarget>>>, // hand index + list of legal targets
+    set_active: Option<Vec<u8>>,                     // bench indexes
+    energy: Option<(Vec<u8>, Vec<PokemonTarget>)>,   // hand indexes, legal targets
+    item: Option<Vec<u8>>,                           // hand indexes
+    supporter: Option<Vec<u8>>,                      // hand indexes
+    stadium: Option<Vec<u8>>,                        // hand indexes
+    tool: Option<(Vec<u8>, Vec<PokemonTarget>)>,     // hand indexes, legal targets
+    // attack: ,
+    retreat: Option<(u8, Vec<u8>)>, // req energy, bench indexes
+    pass: bool,                     // Is almost always true
+}
+
+impl Choices {
+    fn from_choice_specs(choices: Vec<ChoiceSpec>) -> Self {
+        let mut zone_choices = Self {
+            draw: None,
+            prize: None,
+            play_starter: None,
+            play_basic: None,
+            evolve: None,
+            set_active: None,
+            energy: None,
+            item: None,
+            supporter: None,
+            stadium: None,
+            tool: None,
+            retreat: None,
+            pass: false,
+        };
+        for choice in choices {
+            // todo: finish
+            match choice {
+                ChoiceSpec::Draw(n) => {
+                    zone_choices.draw = Some(n);
+                }
+                ChoiceSpec::Prize(n) => {
+                    zone_choices.prize = Some(n);
+                }
+                ChoiceSpec::PlayStarterPokemon { hand_indices } => {
+                    zone_choices.play_starter = Some(hand_indices);
+                }
+                ChoiceSpec::PlayBasicPokemon {
+                    hand_indices,
+                    bench_slots_available,
+                } => {
+                    zone_choices.play_basic = Some((hand_indices, bench_slots_available));
+                }
+                ChoiceSpec::EvolvePokemon { evolution_choices } => {
+                    zone_choices.evolve = Some(evolution_choices);
+                }
+                ChoiceSpec::SetActiveFromBench { bench_indices } => {
+                    zone_choices.set_active = Some(bench_indices);
+                }
+                ChoiceSpec::AttachEnergy {
+                    hand_indices,
+                    valid_targets,
+                } => {
+                    zone_choices.energy = Some((hand_indices, valid_targets));
+                }
+                ChoiceSpec::PlayItem { hand_indices } => {
+                    zone_choices.item = Some(hand_indices);
+                }
+                ChoiceSpec::PlaySupporter { hand_indices } => {
+                    zone_choices.supporter = Some(hand_indices);
+                }
+                ChoiceSpec::PlayStadium { hand_indices } => {
+                    zone_choices.stadium = Some(hand_indices);
+                }
+                ChoiceSpec::AttachTool {
+                    hand_indices,
+                    valid_targets,
+                } => {
+                    zone_choices.tool = Some((hand_indices, valid_targets));
+                }
+                ChoiceSpec::Attack { .. } => {}
+                ChoiceSpec::Retreat {
+                    required_energy,
+                    bench_indices,
+                } => {
+                    zone_choices.retreat = Some((required_energy, bench_indices));
+                }
+                ChoiceSpec::Pass => {
+                    zone_choices.pass = true;
+                }
+            }
+        }
+        zone_choices
+    }
+}
+
 // Game window state
 pub struct GameWindow {
     sized: bool,
@@ -46,15 +142,16 @@ pub struct GameWindow {
     player_mulligans: Option<MulliganStats>,
     opponent_mulligans: Option<MulliganStats>,
     step_rx: Receiver<StepResult>,
-    choices_rx: Receiver<Vec<ChoiceSpec>>,
+    choices_rx: Receiver<Option<Vec<ChoiceSpec>>>,
     decision_tx: Sender<Action>,
     player_state: ObservedGameState,
+    choices: Option<Choices>,
 }
 
 impl GameWindow {
     pub fn new(
         step_rx: Receiver<StepResult>,
-        choices_rx: Receiver<Vec<ChoiceSpec>>,
+        choices_rx: Receiver<Option<Vec<ChoiceSpec>>>,
         decision_tx: Sender<Action>,
     ) -> Self {
         Self {
@@ -67,6 +164,7 @@ impl GameWindow {
             choices_rx,
             decision_tx,
             player_state: Default::default(),
+            choices: None,
         }
     }
 
@@ -134,7 +232,7 @@ impl GameWindow {
         // Check for new choices and update choice actions
         match self.choices_rx.try_recv() {
             Ok(choices) => {
-                // todo
+                self.choices = choices.map(Choices::from_choice_specs);
             }
             Err(err) => {
                 match err {
@@ -181,18 +279,21 @@ impl GameWindow {
             let card_corner_ratio_w = 3.0 / 63.5;
             let card_corner = card_size.x * card_corner_ratio_w;
             let card_corner_mag = card_size_mag.x * card_corner_ratio_w;
+            let space_xs = Vec2::new(card_size.x / 18.0, card_size.y / 24.0);
+            let space_sm = Vec2::new(card_size.x / 12.0, card_size.y / 16.0);
+            let space_md = Vec2::new(card_size.x / 6.0, card_size.y / 8.0);
             let sizes = Sizes {
                 window_size,
                 card_size,
                 card_corner,
                 card_size_mag,
                 card_corner_mag,
-                space_xs: Vec2::new(card_size.x / 18.0, card_size.y / 24.0),
-                space_sm: Vec2::new(card_size.x / 12.0, card_size.y / 16.0),
-                space_md: Vec2::new(card_size.x / 6.0, card_size.y / 8.0),
+                space_xs,
+                space_sm,
+                space_md,
                 side_x: window_size.x * 0.25,
                 central_x: window_size.x * 0.5,
-                between_space: card_size.y / 2.0,
+                pass_size: (card_size.y / 2.0) - (space_sm.y * 2.0),
                 discard_modal_width: window_size.x * 0.75,
             };
             self.sizes = sizes;
@@ -222,6 +323,41 @@ impl GameWindow {
             };
         }
 
+        let mut p1_board = BoardHalf::new(HalfType::Player, &self.player_state, &self.sizes);
+        let p2_board = BoardHalf::new(HalfType::Opponent, &self.player_state, &self.sizes);
+
+        if let Some(choices) = &self.choices {
+            if let Some(starter_choices) = &choices.play_starter {
+                let p1_hand_mods = Some(
+                    (0..self.player_state.player_hand.len())
+                        .map(|i| {
+                            if starter_choices.contains(&(i as u8)) {
+                                let decision_tx = self.decision_tx.clone();
+                                Some(
+                                    CardMod::new()
+                                        .with_modify(|card| card.highlight(true))
+                                        .with_click(Box::new(move || {
+                                            let _ = decision_tx.send(Action::PlayStarterPokemon {
+                                                hand_index: i as u8,
+                                            });
+                                        })),
+                                )
+                            } else {
+                                None
+                            }
+                        })
+                        .collect(),
+                );
+                p1_board = p1_board.with_hand_mods(p1_hand_mods);
+            }
+            if choices.pass {
+                let decision_tx = self.decision_tx.clone();
+                p1_board = p1_board.with_pass_click(Some(Box::new(move || {
+                    let _ = decision_tx.send(Action::Pass);
+                })));
+            }
+        }
+
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new().fill(style.visuals.window_fill), // Set to always ensure card frame size is scaled to aspect ratio
@@ -231,12 +367,12 @@ impl GameWindow {
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
                     ui.add_sized(
                         Vec2::new(ui.available_width(), ui.available_height() * 0.5),
-                        BoardHalf::new(HalfType::Player, &self.player_state, &self.sizes),
+                        p1_board,
                     );
                     ui.separator();
                     ui.add_sized(
                         Vec2::new(ui.available_width(), ui.available_height()),
-                        BoardHalf::new(HalfType::Opponent, &self.player_state, &self.sizes),
+                        p2_board,
                     );
                 });
                 // Debug Menu

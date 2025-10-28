@@ -26,8 +26,8 @@ impl Default for ObservedGameState {
         Self {
             player_bench: vec![None; 6],
             opponent_bench: vec![None; 6],
-            player_prize: vec![true; 6],
-            opponent_prize: vec![true; 6],
+            player_prize: vec![false; 6],
+            opponent_prize: vec![false; 6],
             // Default
             player_active: None,
             opponent_active: None,
