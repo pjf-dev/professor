@@ -5,6 +5,7 @@ pub struct Card<'a> {
     rotation: f32,
     size: Option<Vec2>,
     highlight: bool,
+    highlight_color: egui::Color32,
     source: Option<ImageSource<'a>>,
     corner_radius: CornerRadius,
 }
@@ -13,17 +14,15 @@ pub const BACK_IMG: ImageSource = egui::include_image!("../../assets/back.png");
 
 impl<'a> Card<'a> {
     pub const BACK: Self = Self {
-        rotation: 0.0,
-        size: None,
-        highlight: false,
         source: Some(BACK_IMG),
-        corner_radius: CornerRadius::ZERO,
+        ..Card::EMPTY
     };
 
     pub const EMPTY: Self = Self {
         rotation: 0.0,
         size: None,
         highlight: false,
+        highlight_color: egui::Color32::WHITE,
         source: None,
         corner_radius: CornerRadius::ZERO,
     };
@@ -47,6 +46,11 @@ impl<'a> Card<'a> {
         self
     }
 
+    pub fn highlight_color(mut self, color: impl Into<egui::Color32>) -> Self {
+        self.highlight_color = color.into();
+        self
+    }
+
     pub fn source(mut self, source: impl Into<ImageSource<'a>>) -> Self {
         self.source = Some(source.into());
         self
@@ -62,7 +66,7 @@ impl egui::Widget for Card<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let mut frame = egui::Frame::new().corner_radius(self.corner_radius);
         if self.highlight {
-            frame = frame.stroke(egui::Stroke::new(1.0, egui::Color32::WHITE));
+            frame = frame.stroke(egui::Stroke::new(1.0, self.highlight_color));
         }
         let size = self.size.unwrap_or(ui.available_size());
         frame
@@ -77,14 +81,6 @@ impl egui::Widget for Card<'_> {
                     );
                 } else {
                     ui.set_min_size(size);
-                    // match ui.layout().main_dir {
-                    //     Direction::TopDown | Direction::BottomUp => {
-                    //         ui.add_space(size.y);
-                    //     }
-                    //     Direction::LeftToRight | Direction::RightToLeft => {
-                    //         ui.add_space(size.x);
-                    //     }
-                    // }
                 }
             })
             .response

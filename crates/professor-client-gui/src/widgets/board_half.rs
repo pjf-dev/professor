@@ -40,7 +40,7 @@ impl HalfState {
 }
 
 pub struct CardMod<'a> {
-    modify_card: Option<fn(widgets::Card) -> widgets::Card>,
+    modify_card: Option<Box<dyn (FnOnce(widgets::Card) -> widgets::Card) + 'a>>,
     on_click: Option<Box<dyn FnOnce() + 'a>>,
 }
 
@@ -51,12 +51,15 @@ impl<'a> CardMod<'a> {
             on_click: None,
         }
     }
-    pub fn with_modify(mut self, modify_card: fn(widgets::Card) -> widgets::Card) -> Self {
-        self.modify_card = Some(modify_card);
+    pub fn with_modify(
+        mut self,
+        modify_card: impl FnOnce(widgets::Card) -> widgets::Card + 'a,
+    ) -> Self {
+        self.modify_card = Some(Box::from(modify_card));
         self
     }
-    pub fn with_click(mut self, on_click: Box<dyn FnOnce() + 'a>) -> Self {
-        self.on_click = Some(on_click);
+    pub fn with_click(mut self, on_click: impl FnOnce() + 'a) -> Self {
+        self.on_click = Some(Box::from(on_click));
         self
     }
 }
@@ -123,8 +126,8 @@ impl<'a> BoardHalf<'a> {
         self.prize_mods = prize_mods;
         self
     }
-    pub fn with_pass_click(mut self, pass_click: Option<Box<dyn FnOnce() + 'a>>) -> Self {
-        self.pass_click = pass_click;
+    pub fn with_pass_click(mut self, pass_click: Option<impl FnOnce() + 'a>) -> Self {
+        self.pass_click = pass_click.map(|f| Box::from(f) as _);
         self
     }
 }
