@@ -5,6 +5,7 @@ use crate::step_result::{ActiveDiff, BenchDiff, CardVecDiff, Diff, PokemonDiff, 
 use crate::{GCard, GEnergy, GTrainer};
 use professor_core::{Card, CardData, PlayerID, PokemonStage, SharedCard, StatusFlags};
 use rand::Rng;
+use std::collections::HashMap;
 
 // #[cfg(not(feature = "multi-thread"))]
 // type CardDB = std::rc::Rc<professor_core::CardDB>;
@@ -47,11 +48,23 @@ impl Game {
             // Start game loop
             loop {
                 // This is literally the whole game loop
-                // Get choices -> Agent decides -> Call step function -> Update agent w/ result -> Repeat
-                self.choices = self.get_choices(); // Save for later checking
+                // Draw -> Get choices -> Agent decides -> Call step function -> Update agent w/ result -> Repeat
                 let turn = self.state.turn;
                 let pid = turn as usize;
                 let opp = pid ^ 1;
+                // Draw a card at start of turn
+                if !self.state.player_state[pid].deck.is_empty() {
+                    let diff = self.state.player_state[pid].draw(1);
+                    agents[opp].update(StepResult::Update(vec![diff.sanitize()]));
+                    agents[pid].update(StepResult::Update(vec![diff]));
+                } else {
+                    // No cards to draw - opponent wins
+                    let result = StepResult::End(Some(false));
+                    agents[pid].update(result);
+                    agents[opp].update(StepResult::End(Some(true)));
+                    return Some(turn.invert());
+                }
+                self.choices = self.get_choices(); // Save for later checking
                 let action = agents[pid].decide(&self.choices);
                 let result = self.step(action);
                 match result {
@@ -61,6 +74,19 @@ impl Game {
                         let sanitized = diff.iter().map(|diff| diff.sanitize()).collect();
                         agents[pid].update(StepResult::Success(diff));
                         agents[opp].update(StepResult::Update(sanitized));
+                        // Switch to next player
+                        self.state.turn = self.state.turn.invert();
+                        let pid = self.state.turn as usize;
+                        let player = &mut self.state.player_state[pid];
+                        // Reset turn flags
+                        player.reset_turn_flags();
+                        // Clear evolved flags on all Pokemon
+                        if let Some(active) = &mut player.active_pokemon {
+                            active.evolved = false;
+                        }
+                        for bench_pokemon in &mut player.bench.iter_mut().flatten() {
+                            bench_pokemon.evolved = false;
+                        }
                     }
                     StepResult::End(winner) => {
                         agents[pid].update(result);
@@ -144,6 +170,10 @@ impl Game {
             }
         }
 
+        let init_hand_lens = [
+            self.state.player_state[0].hand.len(),
+            self.state.player_state[1].hand.len(),
+        ];
         // Choose initial active & benched pokemon
         for (i, agent) in agents.iter_mut().enumerate() {
             let player = &mut self.state.player_state[i];
@@ -165,9 +195,10 @@ impl Game {
                     let g_pokemon = GPokemon::new(base); // Should always be some() from earlier checks
                     player.active_pokemon = g_pokemon.clone();
                     // update player with new active, opponent updated later
-                    agent.update(StepResult::Success(vec![Diff::PlayerActive(
-                        ActiveDiff::Added(g_pokemon.unwrap()),
-                    )]));
+                    agent.update(StepResult::Success(vec![
+                        Diff::PlayerActive(ActiveDiff::Added(g_pokemon.unwrap())),
+                        Diff::PlayerHand(CardVecDiff::Removed(vec![hand_index as usize])),
+                    ]));
                     break;
                 } else if let Action::Panic = action {
                     return false;
@@ -204,9 +235,10 @@ impl Game {
                                 .bench
                                 .get_mut(bench_index as usize)
                                 .replace(&mut Some(g_pokemon.clone()));
-                            agent.update(StepResult::Success(vec![Diff::PlayerActive(
-                                ActiveDiff::Added(g_pokemon),
-                            )]));
+                            agent.update(StepResult::Success(vec![
+                                Diff::PlayerActive(ActiveDiff::Added(g_pokemon)),
+                                Diff::PlayerHand(CardVecDiff::Removed(vec![hand_index as usize])),
+                            ]));
                             choices = None;
                         }
                         Action::Panic => return false,
@@ -216,7 +248,7 @@ impl Game {
             }
         }
 
-        // Update agents with opponents active Pokemon and bench
+        // Update agents with opponents active Pokemon, bench, and hand size
         for (i, agent) in agents.iter_mut().enumerate() {
             let opponent = &self.state.player_state[i ^ 1];
             let mut diffs = Vec::with_capacity(opponent.bench.len() + 1);
@@ -235,6 +267,8 @@ impl Game {
                         )))
                     }
                 });
+            let hand_len_diff = init_hand_lens[i ^ 1] - opponent.hand.len();
+            diffs.push(Diff::OpponentHand(-(hand_len_diff as i8)));
             agent.update(StepResult::Update(diffs));
         }
 
@@ -616,34 +650,7 @@ impl Game {
 
     /// Handle end of turn: switch player, reset flags, draw card
     fn handle_end_turn(&mut self) -> StepResult {
-        let mut diffs = Vec::new();
-
-        // Switch to next player
-        self.state.turn = self.state.turn.invert();
-        let pid = self.state.turn as usize;
-        let player = &mut self.state.player_state[pid];
-
-        // Reset turn flags
-        player.reset_turn_flags();
-
-        // Clear evolved flags on all Pokemon
-        if let Some(active) = &mut player.active_pokemon {
-            active.evolved = false;
-        }
-        for bench_pokemon in &mut player.bench.iter_mut().flatten() {
-            bench_pokemon.evolved = false;
-        }
-
-        // Draw a card at start of turn
-        if !player.deck.is_empty() {
-            player.draw(1);
-            diffs.push(Diff::PlayerHand(CardVecDiff::Added(vec![
-                SharedCard::clone(player.hand.last().unwrap()),
-            ])));
-        } else {
-            // No cards to draw - opponent wins
-            return StepResult::End(Some(false));
-        }
+        let diffs = Vec::new();
 
         // TODO: Between-turns effects (Poison, Burn, Asleep, Paralyzed checks)
 
@@ -684,7 +691,7 @@ impl Game {
             });
         }
 
-        choices.push(ChoiceSpec::EndTurn);
+        choices.push(ChoiceSpec::Pass);
 
         choices
     }
@@ -703,21 +710,20 @@ impl Game {
     }
 
     fn get_evolution_choices(&self, player: &PlayerState) -> Option<ChoiceSpec> {
-        let mut evolution_cards = Vec::new();
-        let mut valid_targets = Vec::new();
+        let mut evolution_choices = HashMap::new();
 
         for (hand_idx, card) in player.hand.iter().enumerate() {
             if let CardData::Pokemon(pokemon) = &card.data
                 && pokemon.stage != PokemonStage::Basic
                 && let Some(evolves_from) = &pokemon.evolves_from
             {
+                let mut targets = Vec::new();
                 // Check active Pokemon
                 if let Some(active) = &player.active_pokemon
                     && active.base().name == *evolves_from
                     && !active.evolved
                 {
-                    evolution_cards.push(hand_idx as u8);
-                    valid_targets.push(PokemonTarget::Active);
+                    targets.push(PokemonTarget::Active);
                 }
 
                 // Check bench Pokemon
@@ -726,20 +732,17 @@ impl Game {
                         && pokemon.base().name == *evolves_from
                         && !pokemon.evolved
                     {
-                        if !evolution_cards.contains(&(hand_idx as u8)) {
-                            evolution_cards.push(hand_idx as u8);
-                        }
-                        valid_targets.push(PokemonTarget::Bench(bench_idx as u8));
+                        targets.push(PokemonTarget::Bench(bench_idx as u8));
                     }
+                }
+                if !targets.is_empty() {
+                    evolution_choices.insert(hand_idx as u8, targets);
                 }
             }
         }
 
-        if !evolution_cards.is_empty() {
-            Some(ChoiceSpec::EvolvePokemon {
-                hand_indices: evolution_cards,
-                valid_targets,
-            })
+        if !evolution_choices.is_empty() {
+            Some(ChoiceSpec::EvolvePokemon { evolution_choices })
         } else {
             None
         }
@@ -952,10 +955,15 @@ fn is_valid_action(choices: &Vec<ChoiceSpec>, action: &Action) -> bool {
                 }
             }
             (
-                Action::EvolvePokemon { hand_index, .. },
-                ChoiceSpec::EvolvePokemon { hand_indices, .. },
+                Action::EvolvePokemon {
+                    hand_index,
+                    target_pokemon,
+                },
+                ChoiceSpec::EvolvePokemon { evolution_choices },
             ) => {
-                if hand_indices.contains(hand_index) {
+                if let Some(targets) = evolution_choices.get(hand_index)
+                    && targets.contains(target_pokemon)
+                {
                     return true;
                 }
             }

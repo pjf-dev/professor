@@ -46,12 +46,22 @@ impl eframe::App for App {
                     let (p1_step_tx, p1_step_rx) = crossbeam_channel::bounded(0);
                     let (p1_choices_tx, p1_choices_rx) = crossbeam_channel::bounded(0);
                     let (p1_decision_tx, p1_decision_rx) = crossbeam_channel::bounded(0);
-                    let p1_agent = HumanPlayerAgent::new(p1_step_tx, p1_choices_tx, p1_decision_rx);
+                    let p1_agent = HumanPlayerAgent::new(
+                        p1_step_tx,
+                        p1_choices_tx,
+                        p1_decision_rx,
+                        ctx.clone(),
+                    );
 
                     let (p2_step_tx, p2_step_rx) = crossbeam_channel::bounded(0);
                     let (p2_choices_tx, p2_choices_rx) = crossbeam_channel::bounded(0);
                     let (p2_decision_tx, p2_decision_rx) = crossbeam_channel::bounded(0);
-                    let p2_agent = HumanPlayerAgent::new(p2_step_tx, p2_choices_tx, p2_decision_rx);
+                    let p2_agent = HumanPlayerAgent::new(
+                        p2_step_tx,
+                        p2_choices_tx,
+                        p2_decision_rx,
+                        ctx.clone(),
+                    );
 
                     // Thread will die when game ends or when either decision_txs are closed
                     thread::spawn(move || {
