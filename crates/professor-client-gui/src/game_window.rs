@@ -247,6 +247,9 @@ impl GameWindow {
 
         let style = ctx.style();
 
+        let primary_highlight = egui::Color32::CYAN;
+        let target_highlight = egui::Color32::RED;
+
         let window_size = ctx.available_rect().size();
         // let central_width = window_size.y * (245.0 / 342.0);
         if window_size != self.sizes.window_size {
@@ -335,12 +338,14 @@ impl GameWindow {
                                 let decision_tx = self.decision_tx.clone();
                                 Some(
                                     CardMod::new()
-                                        .with_modify(|card| card.highlight(true))
-                                        .with_click(Box::new(move || {
+                                        .with_modify(|card| {
+                                            card.highlight(true).highlight_color(primary_highlight)
+                                        })
+                                        .with_click(move || {
                                             let _ = decision_tx.send(Action::PlayStarterPokemon {
                                                 hand_index: i as u8,
                                             });
-                                        })),
+                                        }),
                                 )
                             } else {
                                 None
@@ -349,12 +354,16 @@ impl GameWindow {
                         .collect(),
                 );
                 p1_board = p1_board.with_hand_mods(p1_hand_mods);
+                p1_board = p1_board
+                    .with_active_mod(Some(CardMod::new().with_modify(|card| {
+                        card.highlight(true).highlight_color(target_highlight)
+                    })));
             }
             if choices.pass {
                 let decision_tx = self.decision_tx.clone();
-                p1_board = p1_board.with_pass_click(Some(Box::new(move || {
+                p1_board = p1_board.with_pass_click(Some(move || {
                     let _ = decision_tx.send(Action::Pass);
-                })));
+                }));
             }
         }
 
