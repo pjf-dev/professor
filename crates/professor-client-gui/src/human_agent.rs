@@ -26,17 +26,25 @@ impl HumanPlayerAgent {
 
 impl PlayerAgent for HumanPlayerAgent {
     fn decide(&self, choices: &[ChoiceSpec]) -> Action {
-        self.choices_tx.send(Some(choices.to_vec())).unwrap();
-        let decision = self.decision_rx.recv().unwrap_or(Action::Panic); // UI thread disconnected
-        if let Err(_) = self.choices_tx.send(None) {
+        if self.choices_tx.send(Some(choices.to_vec())).is_err() {
+            return Action::Panic;
+        }
+        let decision = self.decision_rx.recv(); // UI thread disconnected
+        if self.choices_tx.send(None).is_err() {
             return Action::Panic;
         };
-        self.ctx.request_repaint();
-        decision
+        match decision {
+            Ok(decision) => {
+                self.ctx.request_repaint();
+                decision
+            }
+            Err(_) => Action::Panic,
+        }
     }
 
     fn update(&mut self, result: StepResult) {
-        self.step_tx.send(result).unwrap();
-        self.ctx.request_repaint();
+        if self.step_tx.send(result).is_ok() {
+            self.ctx.request_repaint();
+        }
     }
 }

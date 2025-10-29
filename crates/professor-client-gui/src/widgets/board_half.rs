@@ -209,11 +209,8 @@ impl Widget for BoardHalf<'_> {
             let mut targeting = self.targeting.borrow_mut();
             if let Some(action) = targeting.targets.as_mut().and_then(|t| t.remove(&target)) {
                 Some(action)
-            } else if let Some(action) = targeting.sources.as_mut().and_then(|s| s.remove(&target))
-            {
-                Some(action)
             } else {
-                None
+                targeting.sources.as_mut().and_then(|s| s.remove(&target))
             }
         };
 
@@ -387,33 +384,30 @@ impl Widget for BoardHalf<'_> {
                                 let active_res = if let Some(color) = get_highlight(target_active) {
                                     active_card =
                                         active_card.highlight(true).highlight_color(color);
-                                    let res = ui.add(active_clone);
+                                    let res = ui.add(active_card);
                                     if res.interact(Sense::click()).clicked() {
                                         apply_action(target_active);
                                     }
                                     res
                                 } else {
-                                    ui.add(active_clone)
+                                    ui.add(active_card)
                                 };
                                 active_res.on_hover_ui(|ui| {
                                     ui.add(
-                                        active_card
+                                        active_clone
                                             .rotation(0.0)
                                             .size(card_size_mag)
                                             .corner_radius(card_corner_mag),
                                     );
                                 });
-                            } else {
-                                if let Some(color) = get_highlight(target_active) {
-                                    active_card =
-                                        active_card.highlight(true).highlight_color(color);
-                                    let active_res = ui.add(active_card);
-                                    if active_res.interact(Sense::click()).clicked() {
-                                        apply_action(target_active);
-                                    }
-                                } else {
-                                    ui.add(active_card);
+                            } else if let Some(color) = get_highlight(target_active) {
+                                active_card = active_card.highlight(true).highlight_color(color);
+                                let active_res = ui.add(active_card);
+                                if active_res.interact(Sense::click()).clicked() {
+                                    apply_action(target_active);
                                 }
+                            } else {
+                                ui.add(active_card);
                             }
                             ui.add_space(space_xs.y);
                             // Bench

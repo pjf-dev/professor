@@ -24,8 +24,8 @@ pub struct ObservedGameState {
 impl Default for ObservedGameState {
     fn default() -> ObservedGameState {
         Self {
-            player_bench: vec![None; 6],
-            opponent_bench: vec![None; 6],
+            player_bench: vec![None; 5],
+            opponent_bench: vec![None; 5],
             player_prize: vec![false; 6],
             opponent_prize: vec![false; 6],
             // Default
@@ -88,10 +88,10 @@ fn apply_card_vec_diff(diff: CardVecDiff, card_vec: &mut Vec<SharedCard>) {
 fn apply_bench_diff(diff: BenchDiff, bench: &mut [Option<GPokemon>]) {
     match diff {
         BenchDiff::Added(idx, pokemon) => {
-            let _ = bench.get_mut(idx).replace(&mut Some(pokemon));
+            bench[idx] = Some(pokemon);
         }
         BenchDiff::Removed(idx) => {
-            let _ = bench.get_mut(idx).insert(&mut None);
+            bench[idx] = None;
         }
         BenchDiff::Changed(idx, pokemon_diff) => {
             let pokemon = bench.get_mut(idx).and_then(|p| p.as_mut()).unwrap();

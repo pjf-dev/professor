@@ -76,7 +76,7 @@ impl GCard for GPokemon {
                 current_hp: base_pokemon.base_hp,
                 attached_tool: None,
                 status_flags: StatusFlags::None,
-                evolved: false,
+                evolved: true, // Pokémon cannot evolve on first turn in play
                 base,
             }),
             _ => None, // Todo: Throw error
