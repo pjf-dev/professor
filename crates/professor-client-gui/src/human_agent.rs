@@ -28,7 +28,9 @@ impl PlayerAgent for HumanPlayerAgent {
     fn decide(&self, choices: &[ChoiceSpec]) -> Action {
         self.choices_tx.send(Some(choices.to_vec())).unwrap();
         let decision = self.decision_rx.recv().unwrap_or(Action::Panic); // UI thread disconnected
-        self.choices_tx.send(None).unwrap();
+        if let Err(_) = self.choices_tx.send(None) {
+            return Action::Panic;
+        };
         self.ctx.request_repaint();
         decision
     }

@@ -16,7 +16,7 @@ pub enum Action {
     },
     EvolvePokemon {
         hand_index: u8,
-        target_pokemon: PokemonTarget,
+        target_pokemon: Target,
     },
     SetActiveFromBench {
         bench_index: u8,
@@ -25,7 +25,7 @@ pub enum Action {
     // Energy actions
     AttachEnergy {
         hand_index: u8,
-        target_pokemon: PokemonTarget,
+        target_pokemon: Target,
     },
 
     // Trainer actions
@@ -40,7 +40,7 @@ pub enum Action {
     },
     AttachTool {
         hand_index: u8,
-        target_pokemon: PokemonTarget,
+        target_pokemon: Target,
     },
 
     // Battle actions
@@ -60,9 +60,21 @@ pub enum Action {
 }
 
 #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
-pub enum PokemonTarget {
-    Active,
-    Bench(u8), // Bench index (0-4)
+pub enum Target {
+    PlayerActive,
+    OpponentActive,
+    PlayerBench(u8), // Bench index (0-4)
+    OpponentBench(u8),
+    PlayerHand(u8), // Hand index
+    OpponentHand(u8),
+    PlayerDiscard,
+    OpponentDiscard,
+    PlayerDeck,
+    OpponentDeck,
+    PlayerPrize(u8), // Prize index
+    OpponentPrize(u8),
+    PlayerDiscardModal(u8),
+    OpponentDiscardModal(u8),
 }
 
 #[derive(Debug, Clone)]
@@ -81,7 +93,7 @@ pub enum ChoiceSpec {
     },
     EvolvePokemon {
         /// Hand index + list of available targets
-        evolution_choices: HashMap<u8, Vec<PokemonTarget>>,
+        evolution_choices: HashMap<u8, Vec<Target>>,
     },
     SetActiveFromBench {
         bench_indices: Vec<u8>,
@@ -90,7 +102,7 @@ pub enum ChoiceSpec {
     // Energy choices
     AttachEnergy {
         hand_indices: Vec<u8>,
-        valid_targets: Vec<PokemonTarget>,
+        valid_targets: Vec<Target>,
     },
 
     // Trainer choices
@@ -105,7 +117,7 @@ pub enum ChoiceSpec {
     },
     AttachTool {
         hand_indices: Vec<u8>,
-        valid_targets: Vec<PokemonTarget>,
+        valid_targets: Vec<Target>,
     },
 
     // Battle choices
@@ -124,6 +136,6 @@ pub enum ChoiceSpec {
 #[derive(Debug, Clone)]
 pub struct AttackChoice {
     pub attack_index: u8,
-    pub target: Vec<PokemonTarget>,
+    pub target: Vec<Target>,
     pub energy_cost: u8,
 }
