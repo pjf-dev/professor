@@ -48,32 +48,26 @@ impl Game {
             // Start game loop
             loop {
                 // This is literally the whole game loop
-                // Draw -> Get choices -> Agent decides -> Call step function -> Update agent w/ result -> Repeat
+                // Get choices -> Agent decides -> Call step function -> Update agent w/ result -> Repeat
                 let turn = self.state.turn;
                 let pid = turn as usize;
                 let opp = pid ^ 1;
-                // Draw a card at start of turn
-                if !self.state.player_state[pid].deck.is_empty() {
-                    let diff = self.state.player_state[pid].draw(1);
-                    agents[opp].update(StepResult::Update(vec![diff.sanitize()]));
-                    agents[pid].update(StepResult::Update(vec![diff]));
-                } else {
-                    // No cards to draw - opponent wins
-                    let result = StepResult::End(Some(false));
-                    agents[pid].update(result);
-                    agents[opp].update(StepResult::End(Some(true)));
-                    return Some(turn.invert());
-                }
                 self.choices = self.get_choices(); // Save for later checking
                 let action = agents[pid].decide(&self.choices);
                 let result = self.step(action);
                 match result {
-                    StepResult::PlayerMulligan(_) | StepResult::OpponentMulligan(_) // Should never be reported by game::step
-                    | StepResult::Update(_) => {} // Only used for reporting to agents
+                    StepResult::PlayerMulligan(_) | StepResult::OpponentMulligan(_) => {} // Should never be reported by game::step
+                    StepResult::Update(diff) => {
+                        // Update without changing turn
+                        let sanitized = diff.iter().map(|diff| diff.sanitize()).collect();
+                        agents[pid].update(StepResult::Update(diff));
+                        agents[opp].update(StepResult::Update(sanitized));
+                    }
                     StepResult::Success(diff) => {
                         let sanitized = diff.iter().map(|diff| diff.sanitize()).collect();
                         agents[pid].update(StepResult::Success(diff));
-                        agents[opp].update(StepResult::Update(sanitized));
+                        agents[opp].update(StepResult::Success(sanitized));
+
                         // Switch to next player
                         self.state.turn = self.state.turn.invert();
                         let pid = self.state.turn as usize;
@@ -87,13 +81,26 @@ impl Game {
                         for bench_pokemon in &mut player.bench.iter_mut().flatten() {
                             bench_pokemon.evolved = false;
                         }
+
+                        // Draw a card at start of turn
+                        if !player.deck.is_empty() {
+                            let diff = player.draw(1);
+                            agents[opp].update(StepResult::Update(vec![diff.sanitize()]));
+                            agents[pid].update(StepResult::Update(vec![diff]));
+                        } else {
+                            // No cards to draw - opponent wins
+                            let result = StepResult::End(Some(false));
+                            agents[pid].update(result);
+                            agents[opp].update(StepResult::End(Some(true)));
+                            return Some(turn.invert());
+                        }
                     }
                     StepResult::End(winner) => {
                         agents[pid].update(result);
                         // need to flip since StepResult is in perspective of current player
                         agents[opp].update(StepResult::End(winner.map(|winner| !winner)));
                         return winner.map(|winner| if winner { turn } else { turn.invert() });
-                    },
+                    }
                     StepResult::Rejected => agents[pid].update(result), // Only update player agent whose action got rejected
                 }
             }
@@ -231,12 +238,12 @@ impl Game {
                                 .remove(basic_pokemon_indices.binary_search(&hand_index).unwrap());
                             let g_pokemon = GPokemon::new(base).unwrap();
                             // Update player with new bench, opponent updated later
-                            player
-                                .bench
-                                .get_mut(bench_index as usize)
-                                .replace(&mut Some(g_pokemon.clone()));
+                            player.bench[bench_index as usize] = Some(g_pokemon.clone());
                             agent.update(StepResult::Success(vec![
-                                Diff::PlayerActive(ActiveDiff::Added(g_pokemon)),
+                                Diff::PlayerBench(BenchDiff::Added(
+                                    bench_index as usize,
+                                    g_pokemon,
+                                )),
                                 Diff::PlayerHand(CardVecDiff::Removed(vec![hand_index as usize])),
                             ]));
                             choices = None;
@@ -272,6 +279,12 @@ impl Game {
             agent.update(StepResult::Update(diffs));
         }
 
+        // Initial draw
+        let pid = self.state.turn as usize;
+        let draw_diff = self.state.player_state[pid].draw(1);
+        agents[pid ^ 1].update(StepResult::Update(vec![draw_diff.sanitize()]));
+        agents[pid].update(StepResult::Update(vec![draw_diff]));
+
         self.state.started = true;
         true
     }
@@ -294,16 +307,14 @@ impl Game {
                 if hand_index as usize >= player.hand.len() || player.bench.len() >= 5 {
                     return StepResult::Rejected;
                 }
-                let card = player.hand.remove(hand_index as usize);
-                diffs.push(Diff::PlayerHand(CardVecDiff::Removed(vec![
-                    hand_index as usize,
-                ])));
+                let card = &player.hand[hand_index as usize];
 
-                if let Some(g_pokemon) = GPokemon::new(card) {
-                    player
-                        .bench
-                        .get_mut(bench_index as usize)
-                        .replace(&mut Some(g_pokemon.clone()));
+                if let Some(g_pokemon) = GPokemon::new(card.clone()) {
+                    player.hand.remove(hand_index as usize);
+                    player.bench[bench_index as usize] = Some(g_pokemon.clone());
+                    diffs.push(Diff::PlayerHand(CardVecDiff::Removed(vec![
+                        hand_index as usize,
+                    ])));
                     diffs.push(Diff::PlayerBench(BenchDiff::Added(
                         bench_index as usize,
                         g_pokemon,
@@ -652,7 +663,7 @@ impl Game {
             return StepResult::End(Some(winner == self.state.turn));
         }
 
-        StepResult::Success(diffs)
+        StepResult::Update(diffs)
     }
 
     /// Handle end of turn: switch player, reset flags, draw card
