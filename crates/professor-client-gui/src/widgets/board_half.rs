@@ -1,11 +1,14 @@
-use crate::game_window::Sizes;
+use crate::game_window::{Sizes, Targeting};
 use crate::widgets;
+use crossbeam_channel::Sender;
+use eframe::epaint::Color32;
 use egui::panel::Side;
 use egui::{
     Align, Button, Context, Direction, Id, Layout, Margin, Pos2, Rect, Response, ScrollArea, Sense,
     Ui, Vec2, Widget, WidgetWithState,
 };
-use professor_engine::{GCard, ObservedGameState};
+use professor_engine::{Action, GCard, ObservedGameState, Target};
+use std::cell::{Cell, RefCell};
 use std::cmp::PartialEq;
 use std::f32::consts::PI;
 use std::sync::Arc;
@@ -39,96 +42,46 @@ impl HalfState {
     }
 }
 
-pub struct CardMod<'a> {
-    modify_card: Option<Box<dyn (FnOnce(widgets::Card) -> widgets::Card) + 'a>>,
-    on_click: Option<Box<dyn FnOnce() + 'a>>,
+pub enum CardAction {
+    Decide(Action),
+    Target(Targeting),
+    None,
+}
+impl Default for CardAction {
+    fn default() -> Self {
+        Self::None
+    }
 }
 
-impl<'a> CardMod<'a> {
-    pub fn new() -> Self {
-        Self {
-            modify_card: None,
-            on_click: None,
-        }
-    }
-    pub fn with_modify(
-        mut self,
-        modify_card: impl FnOnce(widgets::Card) -> widgets::Card + 'a,
-    ) -> Self {
-        self.modify_card = Some(Box::from(modify_card));
-        self
-    }
-    pub fn with_click(mut self, on_click: impl FnOnce() + 'a) -> Self {
-        self.on_click = Some(Box::from(on_click));
-        self
-    }
-}
+const PRIMARY_HIGHLIGHT: Color32 = Color32::CYAN;
+const TARGET_HIGHLIGHT: Color32 = Color32::RED;
 
 pub struct BoardHalf<'a> {
     half: HalfType,
     state: &'a ObservedGameState,
     sizes: &'a Sizes,
-    active_mod: Option<CardMod<'a>>,
-    bench_mods: Option<Vec<Option<CardMod<'a>>>>,
-    hand_mods: Option<Vec<Option<CardMod<'a>>>>,
-    discard_mod: Option<CardMod<'a>>,
-    discard_modal_mods: Option<Vec<Option<CardMod<'a>>>>,
-    deck_mod: Option<CardMod<'a>>,
-    prize_mods: Option<Vec<Option<CardMod<'a>>>>,
-    pass_click: Option<Box<dyn FnOnce() + 'a>>,
+    decision_tx: &'a Sender<Action>,
+    targeting: &'a RefCell<Targeting>,
+    refresh_actions: &'a Cell<bool>,
 }
 
 impl<'a> BoardHalf<'a> {
-    pub fn new(half_type: HalfType, state: &'a ObservedGameState, sizes: &'a Sizes) -> Self {
+    pub fn new(
+        half_type: HalfType,
+        state: &'a ObservedGameState,
+        sizes: &'a Sizes,
+        decision_tx: &'a Sender<Action>,
+        targeting: &'a RefCell<Targeting>,
+        refresh_actions: &'a Cell<bool>,
+    ) -> Self {
         Self {
             half: half_type,
             state,
             sizes,
-            active_mod: None,
-            bench_mods: None,
-            hand_mods: None,
-            discard_mod: None,
-            discard_modal_mods: None,
-            deck_mod: None,
-            prize_mods: None,
-            pass_click: None,
+            decision_tx,
+            targeting,
+            refresh_actions,
         }
-    }
-
-    pub fn with_active_mod(mut self, active_mod: Option<CardMod<'a>>) -> Self {
-        self.active_mod = active_mod;
-        self
-    }
-    pub fn with_bench_mods(mut self, bench_mods: Option<Vec<Option<CardMod<'a>>>>) -> Self {
-        self.bench_mods = bench_mods;
-        self
-    }
-    pub fn with_hand_mods(mut self, hand_mods: Option<Vec<Option<CardMod<'a>>>>) -> Self {
-        self.hand_mods = hand_mods;
-        self
-    }
-    pub fn with_discard_mod(mut self, discard_mod: Option<CardMod<'a>>) -> Self {
-        self.discard_mod = discard_mod;
-        self
-    }
-    pub fn with_discard_modal_mods(
-        mut self,
-        discard_mods: Option<Vec<Option<CardMod<'a>>>>,
-    ) -> Self {
-        self.discard_modal_mods = discard_mods;
-        self
-    }
-    pub fn with_deck_mod(mut self, deck_mod: Option<CardMod<'a>>) -> Self {
-        self.deck_mod = deck_mod;
-        self
-    }
-    pub fn with_prize_mods(mut self, prize_mods: Option<Vec<Option<CardMod<'a>>>>) -> Self {
-        self.prize_mods = prize_mods;
-        self
-    }
-    pub fn with_pass_click(mut self, pass_click: Option<impl FnOnce() + 'a>) -> Self {
-        self.pass_click = pass_click.map(|f| Box::from(f) as _);
-        self
     }
 }
 
@@ -192,6 +145,91 @@ impl Widget for BoardHalf<'_> {
             ),
         };
 
+        // Highlights and actions
+        let (
+            target_active,
+            target_bench,
+            target_hand,
+            target_discard,
+            target_discard_modal,
+            target_prize,
+            target_deck,
+        ): (
+            Target,
+            fn(u8) -> Target,
+            fn(u8) -> Target,
+            Target,
+            fn(u8) -> Target,
+            fn(u8) -> Target,
+            Target,
+        ) = match self.half {
+            HalfType::Player => (
+                Target::PlayerActive,
+                |i: u8| Target::PlayerBench(i),
+                |i: u8| Target::PlayerHand(i),
+                Target::PlayerDiscard,
+                |i: u8| Target::PlayerDiscardModal(i),
+                |i: u8| Target::PlayerPrize(i),
+                Target::PlayerDeck,
+            ),
+            HalfType::Opponent => (
+                Target::OpponentActive,
+                |i: u8| Target::OpponentBench(i),
+                |i: u8| Target::OpponentHand(i),
+                Target::OpponentDiscard,
+                |i: u8| Target::OpponentDiscardModal(i),
+                |i: u8| Target::OpponentPrize(i),
+                Target::OpponentDeck,
+            ),
+        };
+
+        // If we have a highlight, we also have an action
+        let get_highlight = |target: Target| {
+            let targeting = self.targeting.borrow();
+            if targeting
+                .targets
+                .as_ref()
+                .and_then(|t| t.get(&target))
+                .is_some()
+            {
+                Some(TARGET_HIGHLIGHT)
+            } else if targeting
+                .sources
+                .as_ref()
+                .and_then(|s| s.get(&target))
+                .is_some()
+            {
+                Some(PRIMARY_HIGHLIGHT)
+            } else {
+                None
+            }
+        };
+
+        let get_action = |target: Target| {
+            let mut targeting = self.targeting.borrow_mut();
+            if let Some(action) = targeting.targets.as_mut().and_then(|t| t.remove(&target)) {
+                Some(action)
+            } else if let Some(action) = targeting.sources.as_mut().and_then(|s| s.remove(&target))
+            {
+                Some(action)
+            } else {
+                None
+            }
+        };
+
+        let apply_action = |target: Target| match get_action(target).unwrap() {
+            CardAction::Decide(action) => {
+                self.decision_tx.send(action).unwrap();
+                self.refresh_actions.set(true);
+            }
+            CardAction::Target(targeting) => {
+                self.targeting.replace(targeting);
+            }
+            CardAction::None => {
+                self.refresh_actions.set(true);
+            }
+        };
+
         let response = egui::Frame::new()
             .show(ui, |ui| {
                 // Prize Cards
@@ -217,12 +255,12 @@ impl Widget for BoardHalf<'_> {
                                 .show(ui, |ui| {
                                     let chunks = prizes.chunks(2);
                                     let chunks_len = chunks.len();
-                                    let mut prize_mods = self.prize_mods;
                                     for (i, chunk) in chunks.enumerate() {
                                         ui.with_layout(h_layout, |ui| {
                                             let chunk_len = chunk.len();
                                             for (j, taken) in chunk.iter().enumerate() {
                                                 let idx = (i * 2) + j;
+                                                let target = target_prize(idx as u8);
                                                 let mut card = widgets::Card::new()
                                                     .rotation(rotation)
                                                     .size(card_size)
@@ -230,21 +268,15 @@ impl Widget for BoardHalf<'_> {
                                                 if !taken {
                                                     card = card.source(widgets::card::BACK_IMG)
                                                 }
-                                                let card_mod: Option<CardMod> =
-                                                    prize_mods.as_mut().and_then(|m| {
-                                                        m.get_mut(idx).and_then(|c| c.take())
-                                                    });
-                                                let (modify_card, on_click) = card_mod
-                                                    .map(|c| (c.modify_card, c.on_click))
-                                                    .unwrap_or((None, None));
-                                                if let Some(modify_card) = modify_card {
-                                                    card = modify_card(card);
-                                                }
-                                                let card_res = ui.add(card);
-                                                if let Some(on_click) = on_click
-                                                    && card_res.interact(Sense::click()).clicked()
-                                                {
-                                                    on_click();
+                                                if let Some(color) = get_highlight(target) {
+                                                    card =
+                                                        card.highlight(true).highlight_color(color);
+                                                    let card_res = ui.add(card);
+                                                    if card_res.interact(Sense::click()).clicked() {
+                                                        apply_action(target);
+                                                    }
+                                                } else {
+                                                    ui.add(card);
                                                 }
                                                 if j != chunk_len - 1 {
                                                     ui.add_space(space_sm.x);
@@ -277,36 +309,31 @@ impl Widget for BoardHalf<'_> {
                             .inner_margin(margin_md * 2.0)
                             .show(ui, |ui| {
                                 // Deck (Mostly decoration, eventually used for animations)
-                                let (deck_modify, deck_click) = self
-                                    .deck_mod
-                                    .map(|c| (c.modify_card, c.on_click))
-                                    .unwrap_or((None, None));
                                 let mut deck_card = widgets::Card::BACK
                                     .rotation(rotation)
                                     .size(card_size)
                                     .corner_radius(card_corner);
-                                if let Some(modify_card) = deck_modify {
-                                    deck_card = modify_card(deck_card);
-                                }
-                                let deck_res = ui.add(deck_card);
-                                if let Some(on_click) = deck_click
-                                    && deck_res.interact(Sense::click()).clicked()
-                                {
-                                    on_click();
+                                if let Some(color) = get_highlight(target_deck) {
+                                    deck_card = deck_card.highlight(true).highlight_color(color);
+                                    let deck_res = ui.add(deck_card);
+                                    if deck_res.interact(Sense::click()).clicked() {
+                                        apply_action(target_deck);
+                                    }
+                                } else {
+                                    ui.add(deck_card);
                                 }
                                 ui.add_space(space_sm.y);
                                 // Pass button
                                 match self.half {
                                     HalfType::Player => {
-                                        ui.add_enabled_ui(self.pass_click.is_some(), |ui| {
+                                        let pass_enabled = self.targeting.borrow().pass_enabled;
+                                        ui.add_enabled_ui(pass_enabled, |ui| {
                                             let pass_res = ui.add_sized(
                                                 Vec2::new(card_size.x, pass_size),
                                                 Button::new("Pass").corner_radius(card_corner),
                                             );
-                                            if let Some(pass_click) = self.pass_click
-                                                && pass_res.clicked()
-                                            {
-                                                pass_click();
+                                            if pass_enabled && pass_res.clicked() {
+                                                self.decision_tx.send(Action::Pass).unwrap();
                                             }
                                         });
                                     }
@@ -316,10 +343,6 @@ impl Widget for BoardHalf<'_> {
                                 }
                                 ui.add_space(space_sm.y);
                                 // Discard
-                                let (discard_modify, discard_click) = self
-                                    .discard_mod
-                                    .map(|c| (c.modify_card, c.on_click))
-                                    .unwrap_or((None, None));
                                 let mut discard_top = widgets::Card::new()
                                     .rotation(rotation)
                                     .size(card_size)
@@ -327,16 +350,16 @@ impl Widget for BoardHalf<'_> {
                                 if let Some(top) = discard.first() {
                                     discard_top = discard_top.source(&*top.img_url);
                                 }
-                                if let Some(modify_card) = discard_modify {
-                                    discard_top = modify_card(discard_top);
-                                }
-                                let discard_res = ui.add(discard_top);
-                                if !discard.is_empty()
-                                    && discard_res.interact(Sense::click()).clicked()
-                                {
-                                    if let Some(on_click) = discard_click {
-                                        on_click();
-                                    } else {
+                                if let Some(color) = get_highlight(target_discard) {
+                                    discard_top =
+                                        discard_top.highlight(true).highlight_color(color);
+                                    let discard_res = ui.add(discard_top);
+                                    if discard_res.interact(Sense::click()).clicked() {
+                                        apply_action(target_discard);
+                                    }
+                                } else {
+                                    let discard_res = ui.add(discard_top);
+                                    if discard_res.interact(Sense::click()).clicked() {
                                         let half_state = HalfState {
                                             discard_modal_active: true,
                                             init_modal: true,
@@ -354,38 +377,43 @@ impl Widget for BoardHalf<'_> {
                         ui.with_layout(v_layout, |ui| {
                             ui.add_space(space_xs.y);
                             // Active
-                            let (active_modify, active_click) = self
-                                .active_mod
-                                .map(|c| (c.modify_card, c.on_click))
-                                .unwrap_or((None, None));
                             let mut active_card = widgets::Card::new()
                                 .rotation(rotation)
                                 .size(card_size)
                                 .corner_radius(card_corner);
-                            let active_res = if let Some(active) = active {
+                            if let Some(active) = active {
                                 active_card = active_card.source(&*active.base().img_url);
-                                let mut active_clone = active_card.clone();
-                                if let Some(modify_card) = active_modify {
-                                    active_clone = modify_card(active_clone);
-                                }
-                                ui.add(active_clone).on_hover_ui(|ui| {
+                                let active_clone = active_card.clone();
+                                let active_res = if let Some(color) = get_highlight(target_active) {
+                                    active_card =
+                                        active_card.highlight(true).highlight_color(color);
+                                    let res = ui.add(active_clone);
+                                    if res.interact(Sense::click()).clicked() {
+                                        apply_action(target_active);
+                                    }
+                                    res
+                                } else {
+                                    ui.add(active_clone)
+                                };
+                                active_res.on_hover_ui(|ui| {
                                     ui.add(
                                         active_card
                                             .rotation(0.0)
                                             .size(card_size_mag)
                                             .corner_radius(card_corner_mag),
                                     );
-                                })
+                                });
                             } else {
-                                if let Some(modify_card) = active_modify {
-                                    active_card = modify_card(active_card);
+                                if let Some(color) = get_highlight(target_active) {
+                                    active_card =
+                                        active_card.highlight(true).highlight_color(color);
+                                    let active_res = ui.add(active_card);
+                                    if active_res.interact(Sense::click()).clicked() {
+                                        apply_action(target_active);
+                                    }
+                                } else {
+                                    ui.add(active_card);
                                 }
-                                ui.add(active_card)
-                            };
-                            if let Some(on_click) = active_click
-                                && active_res.interact(Sense::click()).clicked()
-                            {
-                                on_click();
                             }
                             ui.add_space(space_xs.y);
                             // Bench
@@ -414,46 +442,59 @@ impl Widget for BoardHalf<'_> {
                                         .corner_radius(card_corner)
                                         .inner_margin(margin_sm)
                                         .show(ui, |ui| {
-                                            let mut bench_mods = self.bench_mods;
                                             for (i, pokemon) in bench.iter().enumerate() {
-                                                let card_mod: Option<CardMod> =
-                                                    bench_mods.as_mut().and_then(|m| {
-                                                        m.get_mut(i).and_then(|c| c.take())
-                                                    });
-                                                let (modify_card, on_click) = card_mod
-                                                    .map(|c| (c.modify_card, c.on_click))
-                                                    .unwrap_or((None, None));
                                                 let mut card = widgets::Card::new()
                                                     .rotation(rotation)
                                                     .size(card_size)
                                                     .corner_radius(card_corner);
-                                                let card_res = match pokemon {
+                                                let target = target_bench(i as u8);
+                                                match pokemon {
                                                     Some(pokemon) => {
                                                         card =
                                                             card.source(&*pokemon.base().img_url);
-                                                        let mut card_clone = card.clone();
-                                                        if let Some(modify_card) = modify_card {
-                                                            card_clone = modify_card(card_clone);
-                                                        }
-                                                        ui.add(card_clone).on_hover_ui(|ui| {
+                                                        let card_clone = card.clone();
+                                                        let res = if let Some(color) =
+                                                            get_highlight(target)
+                                                        {
+                                                            card = card
+                                                                .highlight(true)
+                                                                .highlight_color(color);
+                                                            let res = ui.add(card);
+                                                            if res
+                                                                .interact(Sense::click())
+                                                                .clicked()
+                                                            {
+                                                                apply_action(target);
+                                                            }
+                                                            res
+                                                        } else {
+                                                            ui.add(card)
+                                                        };
+                                                        res.on_hover_ui(|ui| {
                                                             ui.add(
-                                                                card.rotation(0.0)
+                                                                card_clone
+                                                                    .rotation(0.0)
                                                                     .size(card_size_mag)
                                                                     .corner_radius(card_corner_mag),
                                                             );
-                                                        })
+                                                        });
                                                     }
                                                     None => {
-                                                        if let Some(modify_card) = modify_card {
-                                                            card = modify_card(card);
+                                                        if let Some(color) = get_highlight(target) {
+                                                            card = card
+                                                                .highlight(true)
+                                                                .highlight_color(color);
+                                                            let res = ui.add(card);
+                                                            if res
+                                                                .interact(Sense::click())
+                                                                .clicked()
+                                                            {
+                                                                apply_action(target);
+                                                            }
+                                                        } else {
+                                                            ui.add(card);
                                                         }
-                                                        ui.add(card)
                                                     }
-                                                };
-                                                if let Some(on_click) = on_click
-                                                    && card_res.interact(Sense::click()).clicked()
-                                                {
-                                                    on_click();
                                                 }
                                                 if i != bench_len - 1 {
                                                     ui.add_space(bench_space_x);
@@ -480,7 +521,6 @@ impl Widget for BoardHalf<'_> {
                                     - (card_size.x / 4.0),
                                 cursor_pos.y,
                             );
-                            let mut hand_mods = self.hand_mods;
                             for i in 0..hand_count {
                                 let pos = Pos2::new(
                                     start_pos.x + (i as f32 * (card_size.x / 2.0)),
@@ -494,13 +534,8 @@ impl Widget for BoardHalf<'_> {
                                     .movable(false)
                                     .interactable(false)
                                     .show(ui.ctx(), |ui| {
-                                        let card_mod: Option<CardMod> = hand_mods
-                                            .as_mut()
-                                            .and_then(|m| m.get_mut(i).and_then(|c| c.take()));
-                                        let (modify_card, on_click) = card_mod
-                                            .map(|c| (c.modify_card, c.on_click))
-                                            .unwrap_or((None, None));
                                         // Purposely no rotation as that's how it'd look when someone else is holding the cards upright
+                                        let target = target_hand(i as u8);
                                         match self.half {
                                             HalfType::Player => {
                                                 let card = &self.state.player_hand[i];
@@ -508,8 +543,12 @@ impl Widget for BoardHalf<'_> {
                                                     .source(&*card.img_url)
                                                     .size(card_size)
                                                     .corner_radius(card_corner);
-                                                if let Some(modify_card) = modify_card {
-                                                    ui_card = modify_card(ui_card);
+                                                let mut has_action = false;
+                                                if let Some(color) = get_highlight(target) {
+                                                    ui_card = ui_card
+                                                        .highlight(true)
+                                                        .highlight_color(color);
+                                                    has_action = true;
                                                 }
                                                 ui.add(ui_card);
                                                 // Calculate and draw interaction area
@@ -523,7 +562,7 @@ impl Widget for BoardHalf<'_> {
                                                     Vec2::new(interact_width, card_size.y),
                                                 );
                                                 let mut sense = Sense::hover();
-                                                if on_click.is_some() {
+                                                if has_action {
                                                     sense |= Sense::click();
                                                 }
                                                 let interact_res =
@@ -536,24 +575,23 @@ impl Widget for BoardHalf<'_> {
                                                             .corner_radius(card_corner_mag),
                                                     );
                                                 });
-                                                if let Some(on_click) = on_click
-                                                    && interact_res.clicked()
-                                                {
-                                                    on_click();
+                                                if has_action && interact_res.clicked() {
+                                                    apply_action(target);
                                                 }
                                             }
                                             HalfType::Opponent => {
                                                 let mut card = widgets::Card::BACK
                                                     .size(card_size)
                                                     .corner_radius(card_corner);
-                                                if let Some(modify_card) = modify_card {
-                                                    card = modify_card(card);
-                                                }
-                                                let card_res = ui.add(card);
-                                                if let Some(on_click) = on_click
-                                                    && card_res.interact(Sense::click()).clicked()
-                                                {
-                                                    on_click();
+                                                if let Some(color) = get_highlight(target) {
+                                                    card =
+                                                        card.highlight(true).highlight_color(color);
+                                                    let card_res = ui.add(card);
+                                                    if card_res.interact(Sense::click()).clicked() {
+                                                        apply_action(target);
+                                                    }
+                                                } else {
+                                                    ui.add(card);
                                                 }
                                             }
                                         }
@@ -581,26 +619,20 @@ impl Widget for BoardHalf<'_> {
                         }
                         scroll_area.show(ui, |ui| {
                             ui.with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
-                                let mut discard_mods = self.discard_modal_mods;
                                 for (i, card) in discard.iter().enumerate() {
-                                    let card_mod: Option<CardMod> = discard_mods
-                                        .as_mut()
-                                        .and_then(|m| m.get_mut(i).and_then(|c| c.take()));
-                                    let (modify_card, on_click) = card_mod
-                                        .map(|c| (c.modify_card, c.on_click))
-                                        .unwrap_or((None, None));
                                     let mut card = widgets::Card::new()
                                         .source(&*card.img_url)
                                         .size(card_size_mag)
                                         .corner_radius(card_corner_mag);
-                                    if let Some(modify_card) = modify_card {
-                                        card = modify_card(card);
-                                    }
-                                    let card_res = ui.add(card);
-                                    if let Some(on_click) = on_click
-                                        && card_res.interact(Sense::click()).clicked()
-                                    {
-                                        on_click();
+                                    let target = target_discard_modal(i as u8);
+                                    if let Some(color) = get_highlight(target) {
+                                        card = card.highlight(true).highlight_color(color);
+                                        let card_res = ui.add(card);
+                                        if card_res.interact(Sense::click()).clicked() {
+                                            apply_action(target);
+                                        }
+                                    } else {
+                                        ui.add(card);
                                     }
                                     if i != discard.len() - 1 {
                                         ui.add_space(space_sm.y);

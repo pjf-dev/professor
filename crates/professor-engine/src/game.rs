@@ -1,4 +1,4 @@
-use crate::actions::{Action, AttackChoice, ChoiceSpec, PokemonTarget};
+use crate::actions::{Action, AttackChoice, ChoiceSpec, Target};
 use crate::agent::PlayerAgent;
 use crate::game_state::{GPokemon, GameState, PlayerState};
 use crate::step_result::{ActiveDiff, BenchDiff, CardVecDiff, Diff, PokemonDiff, StepResult};
@@ -328,20 +328,21 @@ impl Game {
                 {
                     if let Some(evolves_from) = &evolution_pokemon.evolves_from {
                         match &target_spec {
-                            PokemonTarget::Active => {
+                            Target::PlayerActive => {
                                 if let Some(active) = &player.active_pokemon {
                                     active.base().name == *evolves_from && !active.evolved
                                 } else {
                                     false
                                 }
                             }
-                            PokemonTarget::Bench(idx) => {
+                            Target::PlayerBench(idx) => {
                                 if let Some(Some(bench_poke)) = player.bench.get(*idx as usize) {
                                     bench_poke.base().name == *evolves_from && !bench_poke.evolved
                                 } else {
                                     false
                                 }
                             }
+                            _ => false,
                         }
                     } else {
                         false
@@ -356,10 +357,11 @@ impl Game {
 
                 // Now get mutable reference to target Pokemon
                 let target = match &target_spec {
-                    PokemonTarget::Active => player.active_pokemon.as_mut(),
-                    PokemonTarget::Bench(idx) => {
+                    Target::PlayerActive => player.active_pokemon.as_mut(),
+                    Target::PlayerBench(idx) => {
                         player.bench.get_mut(*idx as usize).and_then(|p| p.as_mut())
                     }
+                    _ => None,
                 };
 
                 if let Some(target_pokemon) = target {
@@ -378,15 +380,16 @@ impl Game {
                         let pokemon_diffs = vec![PokemonDiff::Evolved(target_pokemon.clone())];
 
                         match target_spec {
-                            PokemonTarget::Active => {
+                            Target::PlayerActive => {
                                 diffs.push(Diff::PlayerActive(ActiveDiff::Changed(pokemon_diffs)));
                             }
-                            PokemonTarget::Bench(idx) => {
+                            Target::PlayerBench(idx) => {
                                 diffs.push(Diff::PlayerBench(BenchDiff::Changed(
                                     idx as usize,
                                     pokemon_diffs,
                                 )));
                             }
+                            _ => {}
                         }
                     } else {
                         return StepResult::Rejected;
@@ -430,10 +433,11 @@ impl Game {
 
                 if let CardData::Energy(_) = &player.hand[hand_index as usize].data {
                     let target = match &target_spec {
-                        PokemonTarget::Active => player.active_pokemon.as_mut(),
-                        PokemonTarget::Bench(idx) => {
+                        Target::PlayerActive => player.active_pokemon.as_mut(),
+                        Target::PlayerBench(idx) => {
                             player.bench.get_mut(*idx as usize).and_then(|p| p.as_mut())
                         }
+                        _ => None,
                     };
 
                     if let Some(target_poke) = target {
@@ -447,15 +451,16 @@ impl Game {
 
                         let pokemon_diff = vec![PokemonDiff::EnergyAttached(energy)];
                         match target_spec {
-                            PokemonTarget::Active => {
+                            Target::PlayerActive => {
                                 diffs.push(Diff::PlayerActive(ActiveDiff::Changed(pokemon_diff)));
                             }
-                            PokemonTarget::Bench(idx) => {
+                            Target::PlayerBench(idx) => {
                                 diffs.push(Diff::PlayerBench(BenchDiff::Changed(
                                     idx as usize,
                                     pokemon_diff,
                                 )));
                             }
+                            _ => {}
                         }
                     } else {
                         return StepResult::Rejected;
@@ -514,10 +519,11 @@ impl Game {
 
                 if let CardData::Trainer(_) = &player.hand[hand_index as usize].data {
                     let target = match &target_spec {
-                        PokemonTarget::Active => player.active_pokemon.as_mut(),
-                        PokemonTarget::Bench(idx) => {
+                        Target::PlayerActive => player.active_pokemon.as_mut(),
+                        Target::PlayerBench(idx) => {
                             player.bench.get_mut(*idx as usize).and_then(|p| p.as_mut())
                         }
+                        _ => None,
                     };
 
                     if let Some(target_poke) = target {
@@ -535,15 +541,16 @@ impl Game {
 
                         let pokemon_diff = vec![PokemonDiff::ToolAttached(trainer)];
                         match target_spec {
-                            PokemonTarget::Active => {
+                            Target::PlayerActive => {
                                 diffs.push(Diff::PlayerActive(ActiveDiff::Changed(pokemon_diff)));
                             }
-                            PokemonTarget::Bench(idx) => {
+                            Target::PlayerBench(idx) => {
                                 diffs.push(Diff::PlayerBench(BenchDiff::Changed(
                                     idx as usize,
                                     pokemon_diff,
                                 )));
                             }
+                            _ => {}
                         }
                     } else {
                         return StepResult::Rejected;
@@ -723,7 +730,7 @@ impl Game {
                     && active.base().name == *evolves_from
                     && !active.evolved
                 {
-                    targets.push(PokemonTarget::Active);
+                    targets.push(Target::PlayerActive);
                 }
 
                 // Check bench Pokemon
@@ -732,7 +739,7 @@ impl Game {
                         && pokemon.base().name == *evolves_from
                         && !pokemon.evolved
                     {
-                        targets.push(PokemonTarget::Bench(bench_idx as u8));
+                        targets.push(Target::PlayerBench(bench_idx as u8));
                     }
                 }
                 if !targets.is_empty() {
@@ -766,11 +773,11 @@ impl Game {
             let mut valid_targets = Vec::new();
 
             if player.active_pokemon.is_some() {
-                valid_targets.push(PokemonTarget::Active);
+                valid_targets.push(Target::PlayerActive);
             }
 
             for i in 0..player.bench.len() {
-                valid_targets.push(PokemonTarget::Bench(i as u8));
+                valid_targets.push(Target::PlayerBench(i as u8));
             }
 
             if !valid_targets.is_empty() {
@@ -836,14 +843,14 @@ impl Game {
             if let Some(active) = &player.active_pokemon
                 && active.attached_tool.is_none()
             {
-                valid_targets.push(PokemonTarget::Active);
+                valid_targets.push(Target::PlayerActive);
             }
 
             for (i, bench_pokemon) in player.bench.iter().enumerate() {
                 if let Some(pokemon) = bench_pokemon
                     && pokemon.attached_tool.is_none()
                 {
-                    valid_targets.push(PokemonTarget::Bench(i as u8));
+                    valid_targets.push(Target::PlayerBench(i as u8));
                 }
             }
 

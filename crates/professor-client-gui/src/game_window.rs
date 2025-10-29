@@ -1,4 +1,4 @@
-use crate::widgets::{BoardHalf, CardMod, HalfType};
+use crate::widgets::{BoardHalf, CardAction, HalfType};
 use crate::{util, widgets};
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use eframe::emath::{Pos2, Vec2};
@@ -8,8 +8,10 @@ use egui::{
     Stroke, UiKind, ViewportCommand,
 };
 use professor_core::SharedCard;
-use professor_engine::{Action, ChoiceSpec, ObservedGameState, PokemonTarget, StepResult};
+use professor_engine::{Action, ChoiceSpec, ObservedGameState, StepResult, Target};
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// Essentially acts as a cache for computed sizes to avoid recalculating sizes every frame
 #[derive(Default)]
@@ -40,17 +42,17 @@ struct MulliganStats {
 }
 
 struct Choices {
-    draw: Option<u8>,                                // draw count
-    prize: Option<u8>,                               // prize count
-    play_starter: Option<Vec<u8>>,                   // hand indexes
-    play_basic: Option<(Vec<u8>, Vec<u8>)>,          // hand indexes, bench indexes
-    evolve: Option<HashMap<u8, Vec<PokemonTarget>>>, // hand index + list of legal targets
-    set_active: Option<Vec<u8>>,                     // bench indexes
-    energy: Option<(Vec<u8>, Vec<PokemonTarget>)>,   // hand indexes, legal targets
-    item: Option<Vec<u8>>,                           // hand indexes
-    supporter: Option<Vec<u8>>,                      // hand indexes
-    stadium: Option<Vec<u8>>,                        // hand indexes
-    tool: Option<(Vec<u8>, Vec<PokemonTarget>)>,     // hand indexes, legal targets
+    draw: Option<u8>,                         // draw count
+    prize: Option<u8>,                        // prize count
+    play_starter: Option<Vec<u8>>,            // hand indexes
+    play_basic: Option<(Vec<u8>, Vec<u8>)>,   // hand indexes, bench indexes
+    evolve: Option<HashMap<u8, Vec<Target>>>, // hand index + list of legal targets
+    set_active: Option<Vec<u8>>,              // bench indexes
+    energy: Option<(Vec<u8>, Vec<Target>)>,   // hand indexes, legal targets
+    item: Option<Vec<u8>>,                    // hand indexes
+    supporter: Option<Vec<u8>>,               // hand indexes
+    stadium: Option<Vec<u8>>,                 // hand indexes
+    tool: Option<(Vec<u8>, Vec<Target>)>,     // hand indexes, legal targets
     // attack: ,
     retreat: Option<(u8, Vec<u8>)>, // req energy, bench indexes
     pass: bool,                     // Is almost always true
@@ -134,6 +136,13 @@ impl Choices {
     }
 }
 
+#[derive(Default)]
+pub struct Targeting {
+    pub sources: Option<HashMap<Target, CardAction>>,
+    pub targets: Option<HashMap<Target, CardAction>>,
+    pub pass_enabled: bool,
+}
+
 // Game window state
 pub struct GameWindow {
     sized: bool,
@@ -146,6 +155,8 @@ pub struct GameWindow {
     decision_tx: Sender<Action>,
     player_state: ObservedGameState,
     choices: Option<Choices>,
+    targeting: Rc<RefCell<Targeting>>,
+    refresh_actions: Rc<Cell<bool>>,
 }
 
 impl GameWindow {
@@ -165,6 +176,10 @@ impl GameWindow {
             decision_tx,
             player_state: Default::default(),
             choices: None,
+            targeting: Rc::new(RefCell::new(Targeting::default())),
+            refresh_actions: Rc::new(Cell::new(false)),
+            // p1_mods: CardMods::default(),
+            // p2_mods: CardMods::default(),
         }
     }
 
@@ -233,6 +248,11 @@ impl GameWindow {
         match self.choices_rx.try_recv() {
             Ok(choices) => {
                 self.choices = choices.map(Choices::from_choice_specs);
+                if self.choices.is_none() {
+                    self.targeting.replace(Targeting::default());
+                } else {
+                    self.refresh_actions.set(true);
+                }
             }
             Err(err) => {
                 match err {
@@ -246,9 +266,6 @@ impl GameWindow {
         }
 
         let style = ctx.style();
-
-        let primary_highlight = egui::Color32::CYAN;
-        let target_highlight = egui::Color32::RED;
 
         let window_size = ctx.available_rect().size();
         // let central_width = window_size.y * (245.0 / 342.0);
@@ -326,46 +343,289 @@ impl GameWindow {
             };
         }
 
-        let mut p1_board = BoardHalf::new(HalfType::Player, &self.player_state, &self.sizes);
-        let p2_board = BoardHalf::new(HalfType::Opponent, &self.player_state, &self.sizes);
-
-        if let Some(choices) = &self.choices {
+        // if let Some(mut targeting) = self.targeting.take() {
+        //     // P1 Half
+        //     let player_active = targeting.remove(&Target::PlayerActive);
+        //     let player_bench = self
+        //         .player_state
+        //         .player_bench
+        //         .iter()
+        //         .enumerate()
+        //         .map(|(i, _card)| targeting.remove(&Target::PlayerBench(i as u8)))
+        //         .collect();
+        //     let player_hand = self
+        //         .player_state
+        //         .player_hand
+        //         .iter()
+        //         .enumerate()
+        //         .map(|(i, _card)| targeting.remove(&Target::PlayerHand(i as u8)))
+        //         .collect();
+        //     let player_discard = targeting.remove(&Target::PlayerDiscard);
+        //     self.p1_mods = CardMods {
+        //         active_mod: player_active,
+        //         bench_mods: Some(player_bench),
+        //         hand_mods: Some(player_hand),
+        //         discard_mod: player_discard,
+        //         discard_modal_mods: None,
+        //         deck_mod: None,
+        //         prize_mods: None,
+        //         pass_click: None,
+        //     };
+        //
+        //     // P2 Half
+        //     let opp_active = targeting.remove(&Target::OpponentActive);
+        //     let opp_bench = self
+        //         .player_state
+        //         .opponent_bench
+        //         .iter()
+        //         .enumerate()
+        //         .map(|(i, _card)| targeting.remove(&Target::OpponentBench(i as u8)))
+        //         .collect();
+        //     let opp_hand = self
+        //         .player_state
+        //         .opponent_bench
+        //         .iter()
+        //         .enumerate()
+        //         .map(|(i, _card)| targeting.remove(&Target::OpponentHand(i as u8)))
+        //         .collect();
+        //     let opp_discard = targeting.remove(&Target::OpponentDiscard);
+        //     self.p2_mods = CardMods {
+        //         active_mod: opp_active,
+        //         bench_mods: Some(opp_bench),
+        //         hand_mods: Some(opp_hand),
+        //         discard_mod: opp_discard,
+        //         discard_modal_mods: None,
+        //         deck_mod: None,
+        //         prize_mods: None,
+        //         pass_click: None,
+        //     };
+        // } else
+        if self.refresh_actions.get()
+            && let Some(choices) = &self.choices
+        {
+            let mut sources = HashMap::new();
+            let mut targets = HashMap::new();
             if let Some(starter_choices) = &choices.play_starter {
-                let p1_hand_mods = Some(
-                    (0..self.player_state.player_hand.len())
-                        .map(|i| {
-                            if starter_choices.contains(&(i as u8)) {
-                                let decision_tx = self.decision_tx.clone();
-                                Some(
-                                    CardMod::new()
-                                        .with_modify(|card| {
-                                            card.highlight(true).highlight_color(primary_highlight)
-                                        })
-                                        .with_click(move || {
-                                            let _ = decision_tx.send(Action::PlayStarterPokemon {
-                                                hand_index: i as u8,
-                                            });
-                                        }),
+                sources = (0..self.player_state.player_hand.len())
+                    .filter(|i| starter_choices.contains(&(*i as u8)))
+                    .map(|i| {
+                        (
+                            Target::PlayerHand(i as u8),
+                            CardAction::Decide(Action::PlayStarterPokemon {
+                                hand_index: i as u8,
+                            }),
+                        )
+                    })
+                    .collect();
+                targets = [(Target::PlayerActive, CardAction::None)].into();
+            } else {
+                // Hand targeting
+                // basic, energy, item, supporter, tool, stadium should all be exclusive of each other on each card
+                for (i, _card) in self.player_state.player_hand.iter().enumerate() {
+                    if let Some((hand_indexes, bench_indexes)) = &choices.play_basic
+                        && hand_indexes.contains(&(i as u8))
+                    {
+                        let action_sources =
+                            [(Target::PlayerHand(i as u8), CardAction::None)].into();
+                        let action_targets = bench_indexes
+                            .iter()
+                            .map(|&bench_index| {
+                                (
+                                    Target::PlayerBench(bench_index),
+                                    CardAction::Decide(Action::PlayBasicPokemon {
+                                        hand_index: i as u8,
+                                        bench_index,
+                                    }),
                                 )
-                            } else {
-                                None
-                            }
-                        })
-                        .collect(),
-                );
-                p1_board = p1_board.with_hand_mods(p1_hand_mods);
-                p1_board = p1_board
-                    .with_active_mod(Some(CardMod::new().with_modify(|card| {
-                        card.highlight(true).highlight_color(target_highlight)
-                    })));
+                            })
+                            .collect();
+                        sources.insert(
+                            Target::PlayerHand(i as u8),
+                            CardAction::Target(Targeting {
+                                sources: Some(action_sources),
+                                targets: Some(action_targets),
+                                pass_enabled: false,
+                            }),
+                        );
+                    } else if let Some(evos) = &choices.evolve
+                        && let Some(evo_targets) = evos.get(&(i as u8))
+                    {
+                        let action_sources =
+                            [(Target::PlayerHand(i as u8), CardAction::None)].into();
+                        let action_targets = evo_targets
+                            .iter()
+                            .map(|&target| {
+                                (
+                                    target,
+                                    CardAction::Decide(Action::EvolvePokemon {
+                                        hand_index: i as u8,
+                                        target_pokemon: target,
+                                    }),
+                                )
+                            })
+                            .collect();
+                        sources.insert(
+                            Target::PlayerHand(i as u8),
+                            CardAction::Target(Targeting {
+                                sources: Some(action_sources),
+                                targets: Some(action_targets),
+                                pass_enabled: false,
+                            }),
+                        );
+                    } else if let Some((hand_indexes, targets)) = &choices.energy
+                        && hand_indexes.contains(&(i as u8))
+                    {
+                        let action_sources =
+                            [(Target::PlayerHand(i as u8), CardAction::None)].into();
+                        let action_targets = targets
+                            .iter()
+                            .map(|&target| {
+                                (
+                                    target,
+                                    CardAction::Decide(Action::AttachEnergy {
+                                        hand_index: i as u8,
+                                        target_pokemon: target,
+                                    }),
+                                )
+                            })
+                            .collect();
+                        sources.insert(
+                            Target::PlayerHand(i as u8),
+                            CardAction::Target(Targeting {
+                                sources: Some(action_sources),
+                                targets: Some(action_targets),
+                                pass_enabled: false,
+                            }),
+                        );
+                    } else if let Some(item_indexes) = &choices.item
+                        && item_indexes.contains(&(i as u8))
+                    {
+                        let action_sources = [(
+                            Target::PlayerHand(i as u8),
+                            CardAction::Decide(Action::PlayItem {
+                                hand_index: i as u8,
+                            }),
+                        )]
+                        .into();
+                        sources.insert(
+                            Target::PlayerHand(i as u8),
+                            CardAction::Target(Targeting {
+                                sources: Some(action_sources),
+                                targets: None,
+                                pass_enabled: false,
+                            }),
+                        );
+                    } else if let Some(supporter_indexes) = &choices.supporter
+                        && supporter_indexes.contains(&(i as u8))
+                    {
+                        let action_sources = [(
+                            Target::PlayerHand(i as u8),
+                            CardAction::Decide(Action::PlaySupporter {
+                                hand_index: i as u8,
+                            }),
+                        )]
+                        .into();
+                        sources.insert(
+                            Target::PlayerHand(i as u8),
+                            CardAction::Target(Targeting {
+                                sources: Some(action_sources),
+                                targets: None,
+                                pass_enabled: false,
+                            }),
+                        );
+                    } else if let Some(stadium_indexes) = &choices.stadium
+                        && stadium_indexes.contains(&(i as u8))
+                    {
+                        let action_sources = [(
+                            Target::PlayerHand(i as u8),
+                            CardAction::Decide(Action::PlayStadium {
+                                hand_index: i as u8,
+                            }),
+                        )]
+                        .into();
+                        sources.insert(
+                            Target::PlayerHand(i as u8),
+                            CardAction::Target(Targeting {
+                                sources: Some(action_sources),
+                                targets: None,
+                                pass_enabled: false,
+                            }),
+                        );
+                    } else if let Some((tool_indexes, targets)) = &choices.tool
+                        && tool_indexes.contains(&(i as u8))
+                    {
+                        let action_sources =
+                            [(Target::PlayerHand(i as u8), CardAction::None)].into();
+                        let action_targets = targets
+                            .iter()
+                            .map(|&target| {
+                                (
+                                    target,
+                                    CardAction::Decide(Action::AttachTool {
+                                        hand_index: i as u8,
+                                        target_pokemon: target,
+                                    }),
+                                )
+                            })
+                            .collect();
+                        sources.insert(
+                            Target::PlayerHand(i as u8),
+                            CardAction::Target(Targeting {
+                                sources: Some(action_sources),
+                                targets: Some(action_targets),
+                                pass_enabled: false,
+                            }),
+                        );
+                    } else if let Some((_retreat_cost, bench_indexes)) = &choices.retreat {
+                        let action_sources =
+                            [(Target::PlayerHand(i as u8), CardAction::None)].into();
+                        let action_targets = bench_indexes
+                            .iter()
+                            .map(|&i| {
+                                (
+                                    Target::PlayerBench(i),
+                                    CardAction::Decide(Action::Retreat {
+                                        energy_indices: vec![], // Todo: Energy selection
+                                        bench_index: i,
+                                    }),
+                                )
+                            })
+                            .collect();
+                        sources.insert(
+                            Target::PlayerHand(i as u8),
+                            CardAction::Target(Targeting {
+                                sources: Some(action_sources),
+                                targets: Some(action_targets),
+                                pass_enabled: false,
+                            }),
+                        );
+                    }
+                }
+                // Bench targeting
+                // Active targeting
+                // Prize targeting
             }
-            if choices.pass {
-                let decision_tx = self.decision_tx.clone();
-                p1_board = p1_board.with_pass_click(Some(move || {
-                    let _ = decision_tx.send(Action::Pass);
-                }));
-            }
+            let targeting = Targeting {
+                sources: Some(sources),
+                targets: Some(targets),
+                pass_enabled: self.choices.as_ref().map(|c| c.pass).unwrap_or_default(),
+            };
+            self.targeting.replace(targeting);
+            self.refresh_actions.set(false);
         }
+
+        // let p1_board = BoardHalf::new(
+        //     HalfType::Player,
+        //     &self.player_state,
+        //     &self.sizes,
+        //     &mut self.p1_mods,
+        // );
+        // let p2_board = BoardHalf::new(
+        //     HalfType::Opponent,
+        //     &self.player_state,
+        //     &self.sizes,
+        //     &mut self.p2_mods,
+        // );
 
         egui::CentralPanel::default()
             .frame(
@@ -376,12 +636,26 @@ impl GameWindow {
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
                     ui.add_sized(
                         Vec2::new(ui.available_width(), ui.available_height() * 0.5),
-                        p1_board,
+                        BoardHalf::new(
+                            HalfType::Player,
+                            &self.player_state,
+                            &self.sizes,
+                            &self.decision_tx,
+                            &self.targeting,
+                            &self.refresh_actions,
+                        ),
                     );
                     ui.separator();
                     ui.add_sized(
                         Vec2::new(ui.available_width(), ui.available_height()),
-                        p2_board,
+                        BoardHalf::new(
+                            HalfType::Opponent,
+                            &self.player_state,
+                            &self.sizes,
+                            &self.decision_tx,
+                            &self.targeting,
+                            &self.refresh_actions,
+                        ),
                     );
                 });
                 // Debug Menu
