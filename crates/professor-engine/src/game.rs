@@ -44,6 +44,7 @@ impl Game {
     ) -> Option<PlayerID> {
         let mut agents: [&mut dyn PlayerAgent; 2] = [&mut p1_agent, &mut p2_agent];
 
+        let mut first_turn = true;
         if self.setup(&mut agents, &mut rng) {
             // Start game loop
             loop {
@@ -75,11 +76,16 @@ impl Game {
                         // Reset turn flags
                         player.reset_turn_flags();
                         // Clear evolved flags on all Pokemon
-                        if let Some(active) = &mut player.active_pokemon {
-                            active.evolved = false;
-                        }
-                        for bench_pokemon in &mut player.bench.iter_mut().flatten() {
-                            bench_pokemon.evolved = false;
+                        if !first_turn {
+                            // don't clear on first turn switch
+                            if let Some(active) = &mut player.active_pokemon {
+                                active.evolved = false;
+                            }
+                            for bench_pokemon in &mut player.bench.iter_mut().flatten() {
+                                bench_pokemon.evolved = false;
+                            }
+                        } else {
+                            first_turn = false;
                         }
 
                         // Draw a card at start of turn
@@ -123,7 +129,7 @@ impl Game {
             return false; // Maybe throw an error instead
         }
 
-        // "Flip coin" deciding first player
+        // "Flip coin" deciding first player | TODO: Allow winner choice of who goes first
         self.state.turn = if rng.random::<bool>() {
             PlayerID::P1
         } else {
@@ -184,7 +190,7 @@ impl Game {
         // Choose initial active & benched pokemon
         for (i, agent) in agents.iter_mut().enumerate() {
             let player = &mut self.state.player_state[i];
-            let mut basic_pokemon_indices = player.find_basic_pokemon_in_hand(); // Never empty due to initial draw check
+            let basic_pokemon_indices = player.find_basic_pokemon_in_hand(); // Never empty due to initial draw check
             let choice = vec![ChoiceSpec::PlayStarterPokemon {
                 hand_indices: basic_pokemon_indices.clone(),
             }];
@@ -196,9 +202,6 @@ impl Game {
                 {
                     // Todo: Faster removal
                     let base = player.hand.remove(hand_index as usize);
-                    // Remove chosen card from basic pokemon indexes to reuse later in initial benched choice
-                    basic_pokemon_indices
-                        .remove(basic_pokemon_indices.binary_search(&hand_index).unwrap());
                     let g_pokemon = GPokemon::new(base); // Should always be some() from earlier checks
                     player.active_pokemon = g_pokemon.clone();
                     // update player with new active, opponent updated later
@@ -215,6 +218,8 @@ impl Game {
             }
             // choose benched (if available)
             let mut choices: Option<Vec<ChoiceSpec>> = None;
+            // refresh pokémon indices due to picking a card earlier
+            let mut basic_pokemon_indices = player.find_basic_pokemon_in_hand();
             while !basic_pokemon_indices.is_empty() && !player.bench_full() {
                 if choices.is_none() {
                     choices = Some(vec![
@@ -247,6 +252,7 @@ impl Game {
                                 Diff::PlayerHand(CardVecDiff::Removed(vec![hand_index as usize])),
                             ]));
                             choices = None;
+                            basic_pokemon_indices = player.find_basic_pokemon_in_hand(); // refresh again
                         }
                         Action::Panic => return false,
                         _ => agent.update(StepResult::Rejected), // Continue looping
@@ -284,6 +290,8 @@ impl Game {
         let draw_diff = self.state.player_state[pid].draw(1);
         agents[pid ^ 1].update(StepResult::Update(vec![draw_diff.sanitize()]));
         agents[pid].update(StepResult::Update(vec![draw_diff]));
+        // First player cannot play a supporter on their first turn
+        self.state.player_state[pid].played_supporter = true;
 
         self.state.started = true;
         true
@@ -304,7 +312,10 @@ impl Game {
                 bench_index,
             } => {
                 let player = &mut self.state.player_state[pid];
-                if hand_index as usize >= player.hand.len() || player.bench.len() >= 5 {
+                let available_bench_slots = player.available_bench_slots();
+                if hand_index as usize >= player.hand.len()
+                    || !available_bench_slots.contains(&bench_index)
+                {
                     return StepResult::Rejected;
                 }
                 let card = &player.hand[hand_index as usize];
@@ -716,11 +727,11 @@ impl Game {
 
     fn get_basic_pokemon_choices(&self, player: &PlayerState) -> Option<ChoiceSpec> {
         let basic_pokemon_indices = player.find_basic_pokemon_in_hand();
-
-        if !basic_pokemon_indices.is_empty() && player.bench.len() < 5 {
+        let available_bench_slots = player.available_bench_slots();
+        if !basic_pokemon_indices.is_empty() && !available_bench_slots.is_empty() {
             Some(ChoiceSpec::PlayBasicPokemon {
                 hand_indices: basic_pokemon_indices,
-                bench_slots_available: player.available_bench_slots(),
+                bench_slots_available: available_bench_slots,
             })
         } else {
             None
@@ -787,8 +798,10 @@ impl Game {
                 valid_targets.push(Target::PlayerActive);
             }
 
-            for i in 0..player.bench.len() {
-                valid_targets.push(Target::PlayerBench(i as u8));
+            for (i, card) in player.bench.iter().enumerate() {
+                if card.is_some() {
+                    valid_targets.push(Target::PlayerBench(i as u8));
+                }
             }
 
             if !valid_targets.is_empty() {
@@ -851,16 +864,12 @@ impl Game {
         if !tool_indices.is_empty() {
             let mut valid_targets = Vec::new();
 
-            if let Some(active) = &player.active_pokemon
-                && active.attached_tool.is_none()
-            {
+            if player.active_pokemon.is_some() {
                 valid_targets.push(Target::PlayerActive);
             }
 
             for (i, bench_pokemon) in player.bench.iter().enumerate() {
-                if let Some(pokemon) = bench_pokemon
-                    && pokemon.attached_tool.is_none()
-                {
+                if bench_pokemon.is_some() {
                     valid_targets.push(Target::PlayerBench(i as u8));
                 }
             }
