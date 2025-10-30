@@ -5,7 +5,7 @@ use eframe::emath::{Pos2, Vec2};
 use egui::epaint::MarginF32;
 use egui::{
     Align, Button, Color32, Frame, Id, ImageSource, Layout, Modal, Rect, RichText, ScrollArea,
-    Stroke, UiKind, ViewportCommand,
+    Slider, Stroke, UiKind, ViewportCommand,
 };
 use professor_core::SharedCard;
 use professor_engine::{Action, ChoiceSpec, ObservedGameState, StepResult, Target};
@@ -43,7 +43,7 @@ struct MulliganStats {
 }
 
 struct Choices {
-    draw: Option<u8>,                         // draw count
+    draw: Option<(u8, u8)>,                   // draw count
     prize: Option<u8>,                        // prize count
     play_starter: Option<Vec<u8>>,            // hand indexes
     play_basic: Option<(Vec<u8>, Vec<u8>)>,   // hand indexes, bench indexes
@@ -79,8 +79,8 @@ impl Choices {
         for choice in choices {
             // todo: finish
             match choice {
-                ChoiceSpec::Draw(n) => {
-                    zone_choices.draw = Some(n);
+                ChoiceSpec::Draw(min, max) => {
+                    zone_choices.draw = Some((min, max));
                 }
                 ChoiceSpec::Prize(n) => {
                     zone_choices.prize = Some(n);
@@ -151,6 +151,8 @@ pub struct GameWindow {
     mulligan_sizes: MulliganModalSizes,
     player_mulligans: Option<MulliganStats>,
     opponent_mulligans: Option<MulliganStats>,
+    draw_modal_size: Vec2,
+    draw_choice: u8,
     step_rx: Receiver<StepResult>,
     choices_rx: Receiver<Option<Vec<ChoiceSpec>>>,
     decision_tx: Sender<Action>,
@@ -172,6 +174,8 @@ impl GameWindow {
             mulligan_sizes: Default::default(),
             player_mulligans: None,
             opponent_mulligans: None,
+            draw_modal_size: Default::default(),
+            draw_choice: 0,
             step_rx,
             choices_rx,
             decision_tx,
@@ -179,8 +183,6 @@ impl GameWindow {
             choices: None,
             targeting: Rc::new(RefCell::new(Targeting::default())),
             refresh_actions: Rc::new(Cell::new(false)),
-            // p1_mods: CardMods::default(),
-            // p2_mods: CardMods::default(),
         }
     }
 
@@ -249,10 +251,13 @@ impl GameWindow {
         match self.choices_rx.try_recv() {
             Ok(choices) => {
                 self.choices = choices.map(Choices::from_choice_specs);
-                if self.choices.is_none() {
-                    self.targeting.replace(Targeting::default());
-                } else {
+                if let Some(choices) = &self.choices {
                     self.refresh_actions.set(true);
+                    if let Some((_min, max)) = choices.draw {
+                        self.draw_choice = max;
+                    }
+                } else {
+                    self.targeting.replace(Targeting::default());
                 }
             }
             Err(err) => {
@@ -343,65 +348,10 @@ impl GameWindow {
                 cards_per_row,
                 modal_width,
             };
+            // calculate draw modal width
+            self.draw_modal_size = Vec2::new(self.sizes.central_x / 2.0, window_size.y / 3.0);
         }
 
-        // if let Some(mut targeting) = self.targeting.take() {
-        //     // P1 Half
-        //     let player_active = targeting.remove(&Target::PlayerActive);
-        //     let player_bench = self
-        //         .player_state
-        //         .player_bench
-        //         .iter()
-        //         .enumerate()
-        //         .map(|(i, _card)| targeting.remove(&Target::PlayerBench(i as u8)))
-        //         .collect();
-        //     let player_hand = self
-        //         .player_state
-        //         .player_hand
-        //         .iter()
-        //         .enumerate()
-        //         .map(|(i, _card)| targeting.remove(&Target::PlayerHand(i as u8)))
-        //         .collect();
-        //     let player_discard = targeting.remove(&Target::PlayerDiscard);
-        //     self.p1_mods = CardMods {
-        //         active_mod: player_active,
-        //         bench_mods: Some(player_bench),
-        //         hand_mods: Some(player_hand),
-        //         discard_mod: player_discard,
-        //         discard_modal_mods: None,
-        //         deck_mod: None,
-        //         prize_mods: None,
-        //         pass_click: None,
-        //     };
-        //
-        //     // P2 Half
-        //     let opp_active = targeting.remove(&Target::OpponentActive);
-        //     let opp_bench = self
-        //         .player_state
-        //         .opponent_bench
-        //         .iter()
-        //         .enumerate()
-        //         .map(|(i, _card)| targeting.remove(&Target::OpponentBench(i as u8)))
-        //         .collect();
-        //     let opp_hand = self
-        //         .player_state
-        //         .opponent_bench
-        //         .iter()
-        //         .enumerate()
-        //         .map(|(i, _card)| targeting.remove(&Target::OpponentHand(i as u8)))
-        //         .collect();
-        //     let opp_discard = targeting.remove(&Target::OpponentDiscard);
-        //     self.p2_mods = CardMods {
-        //         active_mod: opp_active,
-        //         bench_mods: Some(opp_bench),
-        //         hand_mods: Some(opp_hand),
-        //         discard_mod: opp_discard,
-        //         discard_modal_mods: None,
-        //         deck_mod: None,
-        //         prize_mods: None,
-        //         pass_click: None,
-        //     };
-        // } else
         if self.refresh_actions.get()
             && let Some(choices) = &self.choices
         {
@@ -787,6 +737,47 @@ impl GameWindow {
             if modal.should_close() {
                 show_mulligans.take();
             }
+        } else if let Some((min, max)) = // Draw choice should always be exclusive
+            self.choices.as_ref().and_then(|c| c.draw)
+        {
+            // Show draw modal
+            let _modal = Modal::new(Id::from(ctx.viewport_id()).with("draw_modal"))
+                .frame(Frame::popup(&style).inner_margin(MarginF32::from(self.sizes.space_sm)))
+                .show(ctx, |ui| {
+                    ui.allocate_ui_with_layout(
+                        self.draw_modal_size,
+                        Layout::top_down(Align::Center),
+                        |ui| {
+                            ui.heading("Draw Cards");
+                            ui.add_space(self.sizes.space_xs.y);
+                            ui.separator();
+                            ui.add_space(self.sizes.space_sm.y);
+                            let slider = Slider::new(&mut self.draw_choice, min..=max);
+                            ui.add_sized(
+                                Vec2::new(ui.available_width(), ui.available_height() * 0.30),
+                                slider,
+                            );
+                            ui.add_space(self.sizes.space_sm.y);
+                            ui.separator();
+                            ui.add_space(self.sizes.space_xs.y);
+                            let ok_button = Button::new("Ok").min_size(Vec2::new(
+                                ui.available_width(),
+                                ui.available_height() * 0.10,
+                            ));
+                            let ok_res = ui.add(ok_button);
+                            if ok_res.clicked()
+                                && self
+                                    .decision_tx
+                                    .send(Action::Draw(self.draw_choice))
+                                    .is_err()
+                            {
+                                // Decision channel disconnected
+                                ctx.send_viewport_cmd(ViewportCommand::Close);
+                            }
+                        },
+                    );
+                });
+            // Draws modal shouldn't close until draw choice becomes None
         }
     }
 }
