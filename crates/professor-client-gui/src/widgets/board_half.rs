@@ -516,66 +516,67 @@ impl Widget for BoardHalf<'_> {
                                     start_pos.x + (i as f32 * (card_size.x / 2.0)),
                                     start_pos.y,
                                 );
-                                let id =
-                                    ui.id()
-                                        .with(format!("{}_hand_{}", self.half.id_prefix(), i));
-                                egui::Area::new(id)
-                                    .fixed_pos(pos)
-                                    .movable(false)
-                                    .interactable(false)
-                                    .show(ui.ctx(), |ui| {
-                                        // Purposely no rotation as that's how it'd look when someone else is holding the cards upright
-                                        match self.half {
-                                            HalfType::Player => {
-                                                let card = &self.state.player_hand[i];
-                                                let ui_card = widgets::Card::new()
-                                                    .source(&*card.img_url)
-                                                    .size(card_size)
-                                                    .corner_radius(card_corner)
-                                                    .stroke(get_stroke(target));
-                                                ui.add(ui_card);
-                                                // Calculate and draw interaction area
-                                                let interact_width = if i != hand_count - 1 {
-                                                    card_size.x / 2.0
-                                                } else {
-                                                    card_size.x
-                                                };
-                                                let interact_rect = Rect::from_min_size(
-                                                    pos,
-                                                    Vec2::new(interact_width, card_size.y),
-                                                );
-                                                let mut sense = Sense::hover();
-                                                if has_action {
-                                                    sense |= Sense::click();
-                                                }
-                                                let interact_res =
-                                                    ui.allocate_rect(interact_rect, sense);
-                                                let interact_res = interact_res.on_hover_ui(|ui| {
-                                                    ui.add(
-                                                        widgets::Card::new()
-                                                            .source(&*card.img_url)
-                                                            .size(card_size_mag)
-                                                            .corner_radius(card_corner_mag),
-                                                    );
-                                                });
-                                                if has_action && interact_res.clicked() {
-                                                    apply_action(target);
-                                                }
-                                            }
-                                            HalfType::Opponent => {
-                                                let card = widgets::Card::BACK
-                                                    .size(card_size)
-                                                    .corner_radius(card_corner)
-                                                    .stroke(get_stroke(target));
-                                                let card_res = ui.add(card);
-                                                if has_action
-                                                    && card_res.interact(Sense::click()).clicked()
-                                                {
-                                                    apply_action(target);
-                                                }
-                                            }
+                                // let id =
+                                //     ui.id()
+                                //         .with(format!("{}_hand_{}", self.half.id_prefix(), i));
+                                let rect = Rect::from_min_size(pos, card_size);
+                                ui.place(rect, |ui: &mut Ui| {
+                                    let mut ui_card = widgets::Card::new()
+                                        .size(card_size)
+                                        .corner_radius(card_corner)
+                                        .stroke(get_stroke(target));
+                                    match self.half {
+                                        HalfType::Player => {
+                                            let card = &self.state.player_hand[i];
+                                            ui_card = ui_card.source(&*card.img_url);
                                         }
-                                    });
+                                        HalfType::Opponent => {
+                                            ui_card = ui_card.source(widgets::card::BACK_IMG);
+                                        }
+                                    }
+                                    if has_action || self.half == HalfType::Player {
+                                        let card_res = ui.add(ui_card.clone());
+                                        // Calculate and draw interaction area
+                                        let interact_width = if i != hand_count - 1 {
+                                            card_size.x / 2.0
+                                        } else {
+                                            card_size.x
+                                        };
+                                        let interact_rect = Rect::from_min_size(
+                                            pos,
+                                            Vec2::new(interact_width, card_size.y),
+                                        );
+                                        let mut sense = Sense::hover();
+                                        if has_action {
+                                            sense |= Sense::click();
+                                        }
+                                        let interact_res = ui.allocate_rect(interact_rect, sense);
+                                        if has_action && interact_res.clicked() {
+                                            apply_action(target);
+                                        }
+                                        if self.half == HalfType::Player {
+                                            interact_res.on_hover_ui(|ui| {
+                                                ui.add(
+                                                    ui_card
+                                                        .size(card_size_mag)
+                                                        .corner_radius(card_corner_mag)
+                                                        .stroke(Stroke::NONE),
+                                                );
+                                            });
+                                        }
+                                        card_res
+                                    } else {
+                                        ui.add(ui_card)
+                                    }
+                                });
+                                // egui::Area::new(id)
+                                //     .fixed_pos(pos)
+                                //     .movable(false)
+                                //     .interactable(false)
+                                //     .show(ui.ctx(), |ui| {
+                                //         // Purposely no rotation as that's how it'd look when someone else is holding the cards upright
+                                //
+                                //     });
                             }
                         });
                     });
