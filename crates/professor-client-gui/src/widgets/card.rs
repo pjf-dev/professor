@@ -1,11 +1,10 @@
-use egui::{CornerRadius, ImageSource, Response, Ui, Vec2};
+use egui::{CornerRadius, ImageSource, Response, Stroke, Ui, Vec2};
 
 #[derive(Clone, Default)]
 pub struct Card<'a> {
     rotation: f32,
     size: Option<Vec2>,
-    highlight: bool,
-    highlight_color: egui::Color32,
+    stroke: Stroke,
     source: Option<ImageSource<'a>>,
     corner_radius: CornerRadius,
 }
@@ -21,8 +20,7 @@ impl<'a> Card<'a> {
     pub const EMPTY: Self = Self {
         rotation: 0.0,
         size: None,
-        highlight: false,
-        highlight_color: egui::Color32::WHITE,
+        stroke: Stroke::NONE,
         source: None,
         corner_radius: CornerRadius::ZERO,
     };
@@ -41,13 +39,8 @@ impl<'a> Card<'a> {
         self
     }
 
-    pub fn highlight(mut self, highlight: bool) -> Self {
-        self.highlight = highlight;
-        self
-    }
-
-    pub fn highlight_color(mut self, color: impl Into<egui::Color32>) -> Self {
-        self.highlight_color = color.into();
+    pub fn stroke(mut self, stroke: Stroke) -> Self {
+        self.stroke = stroke;
         self
     }
 
@@ -64,10 +57,9 @@ impl<'a> Card<'a> {
 
 impl egui::Widget for Card<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let mut frame = egui::Frame::new().corner_radius(self.corner_radius);
-        if self.highlight {
-            frame = frame.stroke(egui::Stroke::new(1.0, self.highlight_color));
-        }
+        let frame = egui::Frame::new()
+            .corner_radius(self.corner_radius)
+            .stroke(self.stroke);
         let size = self.size.unwrap_or(ui.available_size());
         frame
             .show(ui, |ui| {

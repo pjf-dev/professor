@@ -5,7 +5,7 @@ use eframe::epaint::Color32;
 use egui::panel::Side;
 use egui::{
     Align, Button, Context, Direction, Id, Layout, Margin, Pos2, Rect, Response, ScrollArea, Sense,
-    Ui, Vec2, Widget, WidgetWithState,
+    Stroke, Ui, Vec2, Widget, WidgetWithState,
 };
 use professor_engine::{Action, GCard, ObservedGameState, Target};
 use std::cell::{Cell, RefCell};
@@ -100,6 +100,7 @@ impl Widget for BoardHalf<'_> {
         let card_corner_mag = self.sizes.card_corner_mag;
         let side_x = self.sizes.side_x;
         let central_x = self.sizes.central_x;
+        let stroke_width = self.sizes.stroke_width;
 
         let space_xs = self.sizes.space_xs;
         let space_sm = self.sizes.space_sm;
@@ -183,8 +184,11 @@ impl Widget for BoardHalf<'_> {
             ),
         };
 
+        let primary_stroke = Stroke::new(stroke_width, PRIMARY_HIGHLIGHT);
+        let target_stroke = Stroke::new(stroke_width, TARGET_HIGHLIGHT);
+        let invis_stroke = Stroke::new(stroke_width, Color32::TRANSPARENT);
         // If we have a highlight, we also have an action
-        let get_highlight = |target: Target| {
+        let get_stroke = |target: Target| {
             let targeting = self.targeting.borrow();
             if targeting
                 .targets
@@ -192,17 +196,29 @@ impl Widget for BoardHalf<'_> {
                 .and_then(|t| t.get(&target))
                 .is_some()
             {
-                Some(TARGET_HIGHLIGHT)
+                target_stroke
             } else if targeting
                 .sources
                 .as_ref()
                 .and_then(|s| s.get(&target))
                 .is_some()
             {
-                Some(PRIMARY_HIGHLIGHT)
+                primary_stroke
             } else {
-                None
+                invis_stroke
             }
+        };
+
+        let has_action = |target: Target| {
+            let targeting = self.targeting.borrow();
+            targeting
+                .targets
+                .as_ref()
+                .is_some_and(|t| t.contains_key(&target))
+                || targeting
+                    .sources
+                    .as_ref()
+                    .is_some_and(|s| s.contains_key(&target))
         };
 
         let get_action = |target: Target| {
@@ -242,8 +258,10 @@ impl Widget for BoardHalf<'_> {
                     ui.with_layout(v_layout, |ui| {
                         ui.add_space(space_sm.y);
                         // Prize Cards
-                        let prize_frame_width = 2.0 * (card_size.x + space_sm.x) + space_sm.x;
-                        let prize_frame_height = 3.0 * (card_size.y + space_sm.y) + space_sm.y;
+                        let prize_frame_width =
+                            2.0 * (card_size.x + space_sm.x + stroke_width) + space_sm.x;
+                        let prize_frame_height =
+                            3.0 * (card_size.y + space_sm.y + stroke_width) + space_sm.y;
                         ui.allocate_ui(Vec2::new(prize_frame_width, prize_frame_height), |ui| {
                             egui::Frame::new()
                                 .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
@@ -261,19 +279,16 @@ impl Widget for BoardHalf<'_> {
                                                 let mut card = widgets::Card::new()
                                                     .rotation(rotation)
                                                     .size(card_size)
-                                                    .corner_radius(card_corner);
+                                                    .corner_radius(card_corner)
+                                                    .stroke(get_stroke(target));
                                                 if !taken {
                                                     card = card.source(widgets::card::BACK_IMG)
                                                 }
-                                                if let Some(color) = get_highlight(target) {
-                                                    card =
-                                                        card.highlight(true).highlight_color(color);
-                                                    let card_res = ui.add(card);
-                                                    if card_res.interact(Sense::click()).clicked() {
-                                                        apply_action(target);
-                                                    }
-                                                } else {
-                                                    ui.add(card);
+                                                let card_res = ui.add(card);
+                                                if has_action(target)
+                                                    && card_res.interact(Sense::click()).clicked()
+                                                {
+                                                    apply_action(target);
                                                 }
                                                 if j != chunk_len - 1 {
                                                     ui.add_space(space_sm.x);
@@ -306,18 +321,16 @@ impl Widget for BoardHalf<'_> {
                             .inner_margin(margin_md * 2.0)
                             .show(ui, |ui| {
                                 // Deck (Mostly decoration, eventually used for animations)
-                                let mut deck_card = widgets::Card::BACK
+                                let deck_card = widgets::Card::BACK
                                     .rotation(rotation)
                                     .size(card_size)
-                                    .corner_radius(card_corner);
-                                if let Some(color) = get_highlight(target_deck) {
-                                    deck_card = deck_card.highlight(true).highlight_color(color);
-                                    let deck_res = ui.add(deck_card);
-                                    if deck_res.interact(Sense::click()).clicked() {
-                                        apply_action(target_deck);
-                                    }
-                                } else {
-                                    ui.add(deck_card);
+                                    .corner_radius(card_corner)
+                                    .stroke(get_stroke(target_deck));
+                                let deck_res = ui.add(deck_card);
+                                if has_action(target_deck)
+                                    && deck_res.interact(Sense::click()).clicked()
+                                {
+                                    apply_action(target_deck);
                                 }
                                 ui.add_space(space_sm.y);
                                 // Pass button
@@ -343,20 +356,16 @@ impl Widget for BoardHalf<'_> {
                                 let mut discard_top = widgets::Card::new()
                                     .rotation(rotation)
                                     .size(card_size)
-                                    .corner_radius(card_corner);
+                                    .corner_radius(card_corner)
+                                    .stroke(get_stroke(target_discard));
                                 if let Some(top) = discard.first() {
                                     discard_top = discard_top.source(&*top.img_url);
                                 }
-                                if let Some(color) = get_highlight(target_discard) {
-                                    discard_top =
-                                        discard_top.highlight(true).highlight_color(color);
-                                    let discard_res = ui.add(discard_top);
-                                    if discard_res.interact(Sense::click()).clicked() {
+                                let discard_res = ui.add(discard_top);
+                                if discard_res.interact(Sense::click()).clicked() {
+                                    if has_action(target_discard) {
                                         apply_action(target_discard);
-                                    }
-                                } else {
-                                    let discard_res = ui.add(discard_top);
-                                    if discard_res.interact(Sense::click()).clicked() {
+                                    } else {
                                         let half_state = HalfState {
                                             discard_modal_active: true,
                                             init_modal: true,
@@ -377,47 +386,44 @@ impl Widget for BoardHalf<'_> {
                             let mut active_card = widgets::Card::new()
                                 .rotation(rotation)
                                 .size(card_size)
-                                .corner_radius(card_corner);
+                                .corner_radius(card_corner)
+                                .stroke(get_stroke(target_active));
                             if let Some(active) = active {
                                 active_card = active_card.source(&*active.base().img_url);
                                 let active_clone = active_card.clone();
-                                let active_res = if let Some(color) = get_highlight(target_active) {
-                                    active_card =
-                                        active_card.highlight(true).highlight_color(color);
-                                    let res = ui.add(active_card);
-                                    if res.interact(Sense::click()).clicked() {
-                                        apply_action(target_active);
-                                    }
-                                    res
-                                } else {
-                                    ui.add(active_card)
-                                };
+                                let active_res = ui.add(active_card);
+                                if has_action(target_active)
+                                    && active_res.interact(Sense::click()).clicked()
+                                {
+                                    apply_action(target_active);
+                                }
                                 active_res.on_hover_ui(|ui| {
                                     ui.add(
                                         active_clone
                                             .rotation(0.0)
                                             .size(card_size_mag)
-                                            .corner_radius(card_corner_mag),
+                                            .corner_radius(card_corner_mag)
+                                            .stroke(Stroke::NONE),
                                     );
                                 });
-                            } else if let Some(color) = get_highlight(target_active) {
-                                active_card = active_card.highlight(true).highlight_color(color);
+                            } else {
                                 let active_res = ui.add(active_card);
-                                if active_res.interact(Sense::click()).clicked() {
+                                if has_action(target_active)
+                                    && active_res.interact(Sense::click()).clicked()
+                                {
                                     apply_action(target_active);
                                 }
-                            } else {
-                                ui.add(active_card);
                             }
                             ui.add_space(space_xs.y);
                             // Bench
                             let bench_len = bench.len();
                             let bench_space_x = space_sm.x;
-                            let min_bench_width = (5.0 * card_size.x)
+                            let min_bench_width = (5.0 * (card_size.x + (stroke_width * 2.0)))
                                 + (4.0 * bench_space_x)
                                 + (2.0 * space_sm.x)
-                                + 2.0; // 2.0 from stroke
-                            let calc_bench_width = (bench_len as f32 * card_size.x)
+                                + 2.0; // 1.0 from stroke
+                            let calc_bench_width = (bench_len as f32
+                                * (card_size.x + (stroke_width * 2.0)))
                                 + ((bench_len - 1) as f32 * bench_space_x)
                                 + (2.0 * space_sm.x)
                                 + 2.0;
@@ -426,7 +432,7 @@ impl Widget for BoardHalf<'_> {
                             } else {
                                 min_bench_width
                             };
-                            let bench_height = card_size.y + (space_sm.y * 2.0);
+                            let bench_height = card_size.y + (space_sm.y * 2.0) + stroke_width;
                             // println!("bench_width: {bench_width}\ncentral x: {central_x}\nbench space: {}", (central_x - bench_width) / 2.0);
                             ui.with_layout(h_layout, |ui| {
                                 ui.add_space((central_x - bench_width) / 2.0);
@@ -437,56 +443,43 @@ impl Widget for BoardHalf<'_> {
                                         .inner_margin(margin_sm)
                                         .show(ui, |ui| {
                                             for (i, pokemon) in bench.iter().enumerate() {
+                                                let target = target_bench(i as u8);
                                                 let mut card = widgets::Card::new()
                                                     .rotation(rotation)
                                                     .size(card_size)
-                                                    .corner_radius(card_corner);
-                                                let target = target_bench(i as u8);
+                                                    .corner_radius(card_corner)
+                                                    .stroke(get_stroke(target));
                                                 match pokemon {
                                                     Some(pokemon) => {
                                                         card =
                                                             card.source(&*pokemon.base().img_url);
                                                         let card_clone = card.clone();
-                                                        let res = if let Some(color) =
-                                                            get_highlight(target)
-                                                        {
-                                                            card = card
-                                                                .highlight(true)
-                                                                .highlight_color(color);
-                                                            let res = ui.add(card);
-                                                            if res
+                                                        let res = ui.add(card);
+                                                        if has_action(target)
+                                                            && res
                                                                 .interact(Sense::click())
                                                                 .clicked()
-                                                            {
-                                                                apply_action(target);
-                                                            }
-                                                            res
-                                                        } else {
-                                                            ui.add(card)
-                                                        };
+                                                        {
+                                                            apply_action(target);
+                                                        }
                                                         res.on_hover_ui(|ui| {
                                                             ui.add(
                                                                 card_clone
                                                                     .rotation(0.0)
                                                                     .size(card_size_mag)
-                                                                    .corner_radius(card_corner_mag),
+                                                                    .corner_radius(card_corner_mag)
+                                                                    .stroke(Stroke::NONE),
                                                             );
                                                         });
                                                     }
                                                     None => {
-                                                        if let Some(color) = get_highlight(target) {
-                                                            card = card
-                                                                .highlight(true)
-                                                                .highlight_color(color);
-                                                            let res = ui.add(card);
-                                                            if res
+                                                        let res = ui.add(card);
+                                                        if has_action(target)
+                                                            && res
                                                                 .interact(Sense::click())
                                                                 .clicked()
-                                                            {
-                                                                apply_action(target);
-                                                            }
-                                                        } else {
-                                                            ui.add(card);
+                                                        {
+                                                            apply_action(target);
                                                         }
                                                     }
                                                 }
@@ -512,10 +505,13 @@ impl Widget for BoardHalf<'_> {
                             let start_pos: Pos2 = Pos2::new(
                                 (cursor_pos.x + (central_x / 2.0))
                                     - (total_width / 2.0)
-                                    - (card_size.x / 4.0),
+                                    - (card_size.x / 4.0)
+                                    - stroke_width,
                                 cursor_pos.y,
                             );
                             for i in 0..hand_count {
+                                let target = target_hand(i as u8);
+                                let has_action = has_action(target);
                                 let pos = Pos2::new(
                                     start_pos.x + (i as f32 * (card_size.x / 2.0)),
                                     start_pos.y,
@@ -529,21 +525,14 @@ impl Widget for BoardHalf<'_> {
                                     .interactable(false)
                                     .show(ui.ctx(), |ui| {
                                         // Purposely no rotation as that's how it'd look when someone else is holding the cards upright
-                                        let target = target_hand(i as u8);
                                         match self.half {
                                             HalfType::Player => {
                                                 let card = &self.state.player_hand[i];
-                                                let mut ui_card = widgets::Card::new()
+                                                let ui_card = widgets::Card::new()
                                                     .source(&*card.img_url)
                                                     .size(card_size)
-                                                    .corner_radius(card_corner);
-                                                let mut has_action = false;
-                                                if let Some(color) = get_highlight(target) {
-                                                    ui_card = ui_card
-                                                        .highlight(true)
-                                                        .highlight_color(color);
-                                                    has_action = true;
-                                                }
+                                                    .corner_radius(card_corner)
+                                                    .stroke(get_stroke(target));
                                                 ui.add(ui_card);
                                                 // Calculate and draw interaction area
                                                 let interact_width = if i != hand_count - 1 {
@@ -574,18 +563,15 @@ impl Widget for BoardHalf<'_> {
                                                 }
                                             }
                                             HalfType::Opponent => {
-                                                let mut card = widgets::Card::BACK
+                                                let card = widgets::Card::BACK
                                                     .size(card_size)
-                                                    .corner_radius(card_corner);
-                                                if let Some(color) = get_highlight(target) {
-                                                    card =
-                                                        card.highlight(true).highlight_color(color);
-                                                    let card_res = ui.add(card);
-                                                    if card_res.interact(Sense::click()).clicked() {
-                                                        apply_action(target);
-                                                    }
-                                                } else {
-                                                    ui.add(card);
+                                                    .corner_radius(card_corner)
+                                                    .stroke(get_stroke(target));
+                                                let card_res = ui.add(card);
+                                                if has_action
+                                                    && card_res.interact(Sense::click()).clicked()
+                                                {
+                                                    apply_action(target);
                                                 }
                                             }
                                         }
@@ -614,19 +600,17 @@ impl Widget for BoardHalf<'_> {
                         scroll_area.show(ui, |ui| {
                             ui.with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
                                 for (i, card) in discard.iter().enumerate() {
-                                    let mut card = widgets::Card::new()
+                                    let target = target_discard_modal(i as u8);
+                                    let card = widgets::Card::new()
                                         .source(&*card.img_url)
                                         .size(card_size_mag)
-                                        .corner_radius(card_corner_mag);
-                                    let target = target_discard_modal(i as u8);
-                                    if let Some(color) = get_highlight(target) {
-                                        card = card.highlight(true).highlight_color(color);
-                                        let card_res = ui.add(card);
-                                        if card_res.interact(Sense::click()).clicked() {
-                                            apply_action(target);
-                                        }
-                                    } else {
-                                        ui.add(card);
+                                        .corner_radius(card_corner_mag)
+                                        .stroke(get_stroke(target));
+                                    let card_res = ui.add(card);
+                                    if has_action(target)
+                                        && card_res.interact(Sense::click()).clicked()
+                                    {
+                                        apply_action(target);
                                     }
                                     if i != discard.len() - 1 {
                                         ui.add_space(space_sm.y);

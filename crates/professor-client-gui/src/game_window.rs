@@ -28,6 +28,7 @@ pub struct Sizes {
     pub central_x: f32,
     pub pass_size: f32,
     pub discard_modal_width: f32,
+    pub stroke_width: f32,
 }
 
 #[derive(Default)]
@@ -315,6 +316,7 @@ impl GameWindow {
                 central_x: window_size.x * 0.5,
                 pass_size: (card_size.y / 2.0) - (space_sm.y * 2.0),
                 discard_modal_width: window_size.x * 0.75,
+                stroke_width: 1.5,
             };
             self.sizes = sizes;
             // Calculate mulligan modal sizings
