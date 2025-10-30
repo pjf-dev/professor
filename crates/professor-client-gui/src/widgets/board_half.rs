@@ -5,7 +5,7 @@ use eframe::epaint::Color32;
 use egui::panel::Side;
 use egui::{
     Align, Button, Context, Direction, Id, Layout, Margin, Pos2, Rect, Response, ScrollArea, Sense,
-    Stroke, Ui, Vec2, Widget, WidgetWithState,
+    Stroke, Ui, Vec2, ViewportCommand, Widget, WidgetWithState,
 };
 use professor_engine::{Action, GCard, ObservedGameState, Target};
 use std::cell::{Cell, RefCell};
@@ -230,10 +230,15 @@ impl Widget for BoardHalf<'_> {
             }
         };
 
+        let ctx = ui.ctx().clone();
         let apply_action = |target: Target| match get_action(target).unwrap() {
             CardAction::Decide(action) => {
-                self.decision_tx.send(action).unwrap();
-                self.refresh_actions.set(true);
+                if self.decision_tx.send(action).is_ok() {
+                    self.refresh_actions.set(true);
+                } else {
+                    // Decision channel disconnected
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
             }
             CardAction::Target(targeting) => {
                 self.targeting.replace(targeting);

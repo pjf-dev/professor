@@ -80,7 +80,7 @@ pub enum Target {
 #[derive(Debug, Clone)]
 pub enum ChoiceSpec {
     // Card drawing and setup
-    Draw(u8),
+    Draw(u8, u8), // (min, max)
     Prize(u8),
 
     // Pokemon choices

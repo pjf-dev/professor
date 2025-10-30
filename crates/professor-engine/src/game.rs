@@ -170,16 +170,20 @@ impl Game {
                 pid = 1;
                 draws
             } as u8;
-            let choice = vec![ChoiceSpec::Draw(draws)];
+            let choice = vec![ChoiceSpec::Draw(0, draws)];
             loop {
                 let action = agents[pid].decide(&choice);
-                if let Action::Draw(n) = action {
+                if let Action::Draw(n) = action
+                    && n <= draws
+                {
                     let diff = self.state.player_state[pid].draw(n);
-                    agents[1].update(StepResult::Update(vec![diff.sanitize()]));
-                    agents[0].update(StepResult::Update(vec![diff]));
+                    agents[pid ^ 1].update(StepResult::Update(vec![diff.sanitize()]));
+                    agents[pid].update(StepResult::Update(vec![diff]));
                     break;
                 } else if let Action::Panic = action {
                     return false;
+                } else {
+                    agents[pid].update(StepResult::Rejected);
                 } // continue looping until proper action is taken
             }
         }
