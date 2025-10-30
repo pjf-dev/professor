@@ -72,6 +72,7 @@ impl Game {
                         // Switch to next player
                         self.state.turn = self.state.turn.invert();
                         let pid = self.state.turn as usize;
+                        let opp = pid ^ 1;
                         let player = &mut self.state.player_state[pid];
                         // Reset turn flags
                         player.reset_turn_flags();
