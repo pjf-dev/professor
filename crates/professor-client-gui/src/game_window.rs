@@ -5,7 +5,7 @@ use eframe::emath::{Pos2, Vec2};
 use egui::epaint::MarginF32;
 use egui::{
     Align, Button, Color32, Frame, Id, ImageSource, Layout, Modal, Rect, RichText, ScrollArea,
-    Slider, Stroke, UiKind, ViewportCommand,
+    Stroke, UiKind, ViewportCommand,
 };
 use professor_core::SharedCard;
 use professor_engine::{Action, ChoiceSpec, ObservedGameState, StepResult, Target};
@@ -566,19 +566,6 @@ impl GameWindow {
             self.refresh_actions.set(false);
         }
 
-        // let p1_board = BoardHalf::new(
-        //     HalfType::Player,
-        //     &self.player_state,
-        //     &self.sizes,
-        //     &mut self.p1_mods,
-        // );
-        // let p2_board = BoardHalf::new(
-        //     HalfType::Opponent,
-        //     &self.player_state,
-        //     &self.sizes,
-        //     &mut self.p2_mods,
-        // );
-
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new().fill(style.visuals.window_fill), // Set to always ensure card frame size is scaled to aspect ratio
@@ -752,11 +739,8 @@ impl GameWindow {
                             ui.add_space(self.sizes.space_xs.y);
                             ui.separator();
                             ui.add_space(self.sizes.space_sm.y);
-                            let slider = Slider::new(&mut self.draw_choice, min..=max);
-                            ui.add_sized(
-                                Vec2::new(ui.available_width(), ui.available_height() * 0.30),
-                                slider,
-                            );
+                            let picker = widgets::number_picker(&mut self.draw_choice, min..=max);
+                            ui.add(picker);
                             ui.add_space(self.sizes.space_sm.y);
                             ui.separator();
                             ui.add_space(self.sizes.space_xs.y);
