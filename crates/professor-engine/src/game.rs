@@ -399,12 +399,8 @@ impl Game {
                     ])));
 
                     // Update Pokemon
-                    if target_pokemon.rebase(card) {
-                        target_pokemon.current_hp = target_pokemon.base_typed().base_hp;
-                        target_pokemon.status_flags = StatusFlags::None; // Evolution clears status
-                        target_pokemon.evolved = true;
-
-                        let pokemon_diffs = vec![PokemonDiff::Evolved(target_pokemon.clone())];
+                    if let Some(pokemon_diff) = target_pokemon.evolve(card) {
+                        let pokemon_diffs = vec![pokemon_diff];
 
                         match target_spec {
                             Target::PlayerActive => {

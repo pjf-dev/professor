@@ -1,4 +1,4 @@
-use crate::{CardVecDiff, Diff};
+use crate::{CardVecDiff, Diff, PokemonDiff};
 use professor_core::{
     CardData, Energy, PlayerID, Pokemon, PokemonStage, SharedCard, StatusFlags, Trainer,
 };
@@ -66,6 +66,7 @@ pub struct GPokemon {
     pub attached_tool: Option<GTrainer>, // Reference to tool card in CardDB and quick access to trainer data
     pub status_flags: StatusFlags,
     pub evolved: bool, // Stores if the card evolved this turn (can't evolve twice in one turn)
+    pub evolution_chain: Vec<SharedCard>,
 }
 impl GCard for GPokemon {
     type BaseType = Pokemon;
@@ -78,6 +79,7 @@ impl GCard for GPokemon {
                 status_flags: StatusFlags::None,
                 evolved: true, // Pokémon cannot evolve on first turn in play
                 base,
+                evolution_chain: Vec::new(),
             }),
             _ => None, // Todo: Throw error
         }
@@ -93,13 +95,17 @@ impl GCard for GPokemon {
     }
 }
 impl GPokemon {
-    pub fn rebase(&mut self, new_base: SharedCard) -> bool {
+    pub fn evolve(&mut self, new_base: SharedCard) -> Option<PokemonDiff> {
         match new_base.data {
             CardData::Pokemon(_) => {
-                self.base = new_base;
-                true
+                let evolved_from = std::mem::replace(&mut self.base, new_base);
+                self.evolution_chain.push(evolved_from);
+                self.current_hp = self.base_typed().base_hp;
+                self.status_flags = StatusFlags::None; // Evolution clears status
+                self.evolved = true;
+                Some(PokemonDiff::Evolved(self.clone()))
             }
-            _ => false,
+            _ => None,
         }
     }
 }
