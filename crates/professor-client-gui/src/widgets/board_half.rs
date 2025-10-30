@@ -370,7 +370,7 @@ impl Widget for BoardHalf<'_> {
                                 if discard_res.interact(Sense::click()).clicked() {
                                     if has_action(target_discard) {
                                         apply_action(target_discard);
-                                    } else {
+                                    } else if !discard.is_empty() {
                                         let half_state = HalfState {
                                             discard_modal_active: true,
                                             init_modal: true,
