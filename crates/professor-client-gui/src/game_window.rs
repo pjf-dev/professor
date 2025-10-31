@@ -21,9 +21,11 @@ pub struct Sizes {
     pub card_corner: f32,
     pub card_size_mag: Vec2,
     pub card_corner_mag: f32,
+    pub space_xxs: Vec2,
     pub space_xs: Vec2,
     pub space_sm: Vec2,
     pub space_md: Vec2,
+    pub space_lg: Vec2,
     pub side_x: f32,
     pub central_x: f32,
     pub pass_size: f32,
@@ -305,21 +307,25 @@ impl GameWindow {
             let card_corner_ratio_w = 3.0 / 63.5;
             let card_corner = card_size.x * card_corner_ratio_w;
             let card_corner_mag = card_size_mag.x * card_corner_ratio_w;
-            let space_xs = Vec2::new(card_size.x / 18.0, card_size.y / 24.0);
-            let space_sm = Vec2::new(card_size.x / 12.0, card_size.y / 16.0);
-            let space_md = Vec2::new(card_size.x / 6.0, card_size.y / 8.0);
+            let space_xxs = Vec2::new(card_size.x / 42.0, card_size.y / 56.0); // skips 2 sizes
+            let space_xs = Vec2::new(card_size.x / 24.0, card_size.y / 32.0);
+            let space_sm = Vec2::new(card_size.x / 18.0, card_size.y / 24.0);
+            let space_md = Vec2::new(card_size.x / 12.0, card_size.y / 16.0);
+            let space_lg = Vec2::new(card_size.x / 6.0, card_size.y / 8.0);
             let sizes = Sizes {
                 window_size,
                 card_size,
                 card_corner,
                 card_size_mag,
                 card_corner_mag,
+                space_xxs,
                 space_xs,
                 space_sm,
                 space_md,
+                space_lg,
                 side_x: window_size.x * 0.25,
                 central_x: window_size.x * 0.5,
-                pass_size: (card_size.y / 2.0) - (space_sm.y * 2.0),
+                pass_size: (card_size.y / 2.0) - (space_md.y * 2.0),
                 discard_modal_width: window_size.x * 0.75,
                 stroke_width: 1.5,
             };
@@ -330,10 +336,10 @@ impl GameWindow {
 
             let mut cards_per_row: u8 = old_size.cards_per_row;
             let mut modal_width = cards_per_row as f32 * self.sizes.card_size_mag.x
-                + ((cards_per_row as f32 - 1.0) * self.sizes.space_sm.x)
-                + (2.0 * self.sizes.space_sm.x);
+                + ((cards_per_row as f32 - 1.0) * self.sizes.space_md.x)
+                + (2.0 * self.sizes.space_md.x);
 
-            let card_with_space = card_size_mag.x + self.sizes.space_sm.x;
+            let card_with_space = card_size_mag.x + self.sizes.space_md.x;
             // Grow to max
             while modal_width + card_with_space < max_width && cards_per_row < u8::MAX {
                 cards_per_row += 1;
@@ -342,7 +348,7 @@ impl GameWindow {
             // Shrink if needed
             while modal_width > max_width && cards_per_row > 1 {
                 cards_per_row -= 1;
-                modal_width -= card_size_mag.x + self.sizes.space_sm.x;
+                modal_width -= card_size_mag.x + self.sizes.space_md.x;
             }
             self.mulligan_sizes = MulliganModalSizes {
                 cards_per_row,
@@ -601,8 +607,8 @@ impl GameWindow {
                 #[cfg(debug_assertions)]
                 {
                     let debug_ratio = Vec2::new(1.0, 1.0);
-                    let debug_size = util::size_to_ratio(self.sizes.space_md, debug_ratio);
-                    let debug_space = util::size_to_ratio(self.sizes.space_md, debug_ratio);
+                    let debug_size = util::size_to_ratio(self.sizes.space_lg, debug_ratio);
+                    let debug_space = util::size_to_ratio(self.sizes.space_lg, debug_ratio);
                     let bottom_right = ctx.input(|i| i.content_rect().max);
                     let debug_pos = Pos2::new(
                         bottom_right.x - (debug_size.x + debug_space.x),
@@ -644,7 +650,7 @@ impl GameWindow {
             // Show mulligan modal
             let sizing = &self.mulligan_sizes;
             let modal = Modal::new(Id::from(ctx.viewport_id()).with("mulligan_modal"))
-                .frame(Frame::popup(&style).inner_margin(MarginF32::from(self.sizes.space_sm)))
+                .frame(Frame::popup(&style).inner_margin(MarginF32::from(self.sizes.space_md)))
                 .show(ctx, |ui| {
                     let mulligan_stats = show_mulligans.as_mut().unwrap();
                     ui.allocate_ui_with_layout(
@@ -652,9 +658,9 @@ impl GameWindow {
                         Layout::top_down(Align::Center),
                         |ui| {
                             ui.heading(format!("{side_str} Mulligans"));
-                            ui.add_space(self.sizes.space_xs.y);
+                            ui.add_space(self.sizes.space_sm.y);
                             ui.separator();
-                            ui.add_space(self.sizes.space_xs.y);
+                            ui.add_space(self.sizes.space_sm.y);
                             let mut scroll_area = ScrollArea::vertical()
                                 .min_scrolled_height(ui.available_height() * 0.8)
                                 .max_height(ui.available_height() * 0.8);
@@ -666,14 +672,14 @@ impl GameWindow {
                                 for (i, mulligan) in mulligan_stats.mulligans.iter().enumerate() {
                                     Frame::new()
                                         .stroke(Stroke::new(1.0, Color32::WHITE))
-                                        .inner_margin(MarginF32::from(self.sizes.space_sm))
+                                        .inner_margin(MarginF32::from(self.sizes.space_md))
                                         .corner_radius(self.sizes.card_corner_mag)
                                         // .shadow(style.visuals.popup_shadow)
                                         .show(ui, |ui| {
                                             ui.heading(format!("Mulligan {}", i + 1));
-                                            ui.add_space(self.sizes.space_sm.y);
+                                            ui.add_space(self.sizes.space_md.y);
                                             ui.separator();
-                                            ui.add_space(self.sizes.space_sm.y);
+                                            ui.add_space(self.sizes.space_md.y);
                                             let chunks =
                                                 mulligan.chunks(sizing.cards_per_row as usize);
                                             let chunks_len = chunks.len();
@@ -690,26 +696,26 @@ impl GameWindow {
                                                                     .size(self.sizes.card_size_mag),
                                                             );
                                                             if k != chunk.len() - 1 {
-                                                                ui.add_space(self.sizes.space_sm.x);
+                                                                ui.add_space(self.sizes.space_md.x);
                                                             }
                                                         }
                                                     },
                                                 );
                                                 if j != chunks_len - 1 {
-                                                    ui.add_space(self.sizes.space_sm.y);
+                                                    ui.add_space(self.sizes.space_md.y);
                                                 }
                                             }
                                         });
                                     if i != mulligan_stats.mulligans.len() - 1 {
-                                        ui.add_space(self.sizes.space_sm.y);
+                                        ui.add_space(self.sizes.space_md.y);
                                         ui.separator();
-                                        ui.add_space(self.sizes.space_sm.y);
+                                        ui.add_space(self.sizes.space_md.y);
                                     }
                                 }
                             });
-                            ui.add_space(self.sizes.space_xs.y);
+                            ui.add_space(self.sizes.space_sm.y);
                             ui.separator();
-                            ui.add_space(self.sizes.space_xs.y);
+                            ui.add_space(self.sizes.space_sm.y);
                             let done_button = Button::new("Done").min_size(Vec2::new(
                                 scroll_area.content_size.x,
                                 ui.available_height() * 0.10,
@@ -729,21 +735,21 @@ impl GameWindow {
         {
             // Show draw modal
             let _modal = Modal::new(Id::from(ctx.viewport_id()).with("draw_modal"))
-                .frame(Frame::popup(&style).inner_margin(MarginF32::from(self.sizes.space_sm)))
+                .frame(Frame::popup(&style).inner_margin(MarginF32::from(self.sizes.space_md)))
                 .show(ctx, |ui| {
                     ui.allocate_ui_with_layout(
                         self.draw_modal_size,
                         Layout::top_down(Align::Center),
                         |ui| {
                             ui.heading("Draw Cards");
-                            ui.add_space(self.sizes.space_xs.y);
-                            ui.separator();
                             ui.add_space(self.sizes.space_sm.y);
+                            ui.separator();
+                            ui.add_space(self.sizes.space_md.y);
                             let picker = widgets::number_picker(&mut self.draw_choice, min..=max);
                             ui.add(picker);
-                            ui.add_space(self.sizes.space_sm.y);
+                            ui.add_space(self.sizes.space_md.y);
                             ui.separator();
-                            ui.add_space(self.sizes.space_xs.y);
+                            ui.add_space(self.sizes.space_sm.y);
                             let ok_button = Button::new("Ok").min_size(Vec2::new(
                                 ui.available_width(),
                                 ui.available_height() * 0.10,

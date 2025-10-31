@@ -4,6 +4,7 @@ mod setup_window;
 
 pub(crate) mod widgets;
 
+pub mod energy_icons;
 pub mod human_agent;
 pub mod util;
 
