@@ -112,11 +112,12 @@ impl Widget for BoardHalf<'_> {
 
         let pass_size = self.sizes.pass_size;
 
-        let (prize_side, deck_side, v_dir, h_dir, h_align, rotation) = match self.half {
+        let (prize_side, deck_side, (v_dir, rev_v_dir), h_dir, h_align, rotation) = match self.half
+        {
             HalfType::Player => (
                 Side::Left,
                 Side::Right,
-                Direction::TopDown,
+                (Direction::TopDown, Direction::BottomUp),
                 Direction::LeftToRight,
                 Align::TOP,
                 0.0,
@@ -124,7 +125,7 @@ impl Widget for BoardHalf<'_> {
             HalfType::Opponent => (
                 Side::Right,
                 Side::Left,
-                Direction::BottomUp,
+                (Direction::BottomUp, Direction::TopDown),
                 Direction::RightToLeft,
                 Align::BOTTOM,
                 PI,
@@ -266,23 +267,33 @@ impl Widget for BoardHalf<'_> {
                     // Health | TODO
                     // Energy
                     ui.with_layout(
-                        Layout::from_main_dir_and_cross_align(h_dir, h_align.flip()),
+                        Layout::from_main_dir_and_cross_align(rev_v_dir, Align::Center),
                         |ui| {
-                            let img_sources = pokemon.attached_energy.iter().filter_map(|energy| {
-                                match energy.base_typed() {
-                                    Energy::Basic(e_type) => {
-                                        Some(energy_icons::energy_icon(e_type))
-                                    }
+                            ui.add_space(space_xs.y);
+                            let e_types = pokemon
+                                .attached_energy
+                                .iter()
+                                .filter_map(|energy| match energy.base_typed() {
+                                    Energy::Basic(e_type) => Some(e_type),
                                     Energy::Special(_) => None,
-                                }
-                            });
-                            ui.add_space(space_xs.x);
-                            for src in img_sources {
-                                let image = Image::new(src)
-                                    .max_width(space_md.x)
-                                    .maintain_aspect_ratio(true);
-                                ui.add(image);
-                                ui.add_space(space_xxs.x);
+                                })
+                                .collect::<Vec<_>>();
+                            for chunk in e_types.chunks(5) {
+                                ui.with_layout(
+                                    Layout::from_main_dir_and_cross_align(h_dir, h_align.flip()),
+                                    |ui| {
+                                        ui.add_space(space_xxs.x);
+                                        for src in chunk {
+                                            let src = energy_icons::energy_icon(src);
+                                            let image = Image::new(src)
+                                                .max_width(space_lg.x)
+                                                .maintain_aspect_ratio(true);
+                                            ui.add(image);
+                                            ui.add_space(space_xxs.x);
+                                        }
+                                    },
+                                );
+                                ui.add_space(space_xxs.y);
                             }
                         },
                     );

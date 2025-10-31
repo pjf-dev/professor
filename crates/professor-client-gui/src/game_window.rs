@@ -290,18 +290,18 @@ impl GameWindow {
                 Vec2::new(desired_width, desired_height),
                 Vec2::new(245.0, 342.0),
             );
+            let mag: f32 = if card_size.y < desired_height {
+                //{{123.87096774,2.0},{82.580645,2.5},{41.290322580,5}}
+                0.000586548 * (card_size.x * card_size.x) - 0.133203 * card_size.x + 9.5
+            } else {
+                //{{182.857143,2.0},{121.904762,2.5},{60.952381,5}}
+                //0.000269165 x^2 - 0.0902344 x + 9.5
+                0.000269165 * (card_size.y * card_size.y) - 0.0902344 * card_size.y + 9.5
+            };
             let card_size_mag =
                 if card_size.x >= (1920.0 / width_div) && card_size.y >= (1280.0 / height_div) {
                     card_size * 2.0
                 } else {
-                    let mag: f32 = if card_size.y < desired_height {
-                        //{{123.87096774,2.0},{82.580645,2.5},{41.290322580,5}}
-                        0.000586548 * (card_size.x * card_size.x) - 0.133203 * card_size.x + 9.5
-                    } else {
-                        //{{182.857143,2.0},{121.904762,2.5},{60.952381,5}}
-                        //0.000269165 x^2 - 0.0902344 x + 9.5
-                        0.000269165 * (card_size.y * card_size.y) - 0.0902344 * card_size.y + 9.5
-                    };
                     card_size * mag
                 };
             let card_corner_ratio_w = 3.0 / 63.5;
