@@ -1,4 +1,7 @@
-use egui::{CornerRadius, ImageSource, Response, Stroke, StrokeKind, Ui, Vec2};
+use egui::{
+    CornerRadius, ImageSource, Response, Stroke, StrokeKind, TextureFilter, TextureOptions, Ui,
+    Vec2,
+};
 
 #[derive(Clone, Default)]
 pub struct Card<'a> {
@@ -66,6 +69,9 @@ impl egui::Widget for Card<'_> {
                 .rect_stroke(rect, self.corner_radius, self.stroke, StrokeKind::Outside);
             if let Some(source) = self.source {
                 let image = egui::Image::new(source)
+                    .texture_options(
+                        TextureOptions::NEAREST.with_mipmap_mode(Some(TextureFilter::Linear)),
+                    )
                     .shrink_to_fit()
                     .maintain_aspect_ratio(true)
                     .rotate(self.rotation, Vec2::splat(0.5));

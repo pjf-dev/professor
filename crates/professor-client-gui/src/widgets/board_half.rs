@@ -2,10 +2,11 @@ use crate::game_window::{Sizes, Targeting};
 use crate::{energy_icons, widgets};
 use crossbeam_channel::Sender;
 use eframe::epaint::Color32;
+use eframe::epaint::textures::{TextureFilter, TextureOptions};
 use egui::panel::Side;
 use egui::{
     Align, Button, Context, Direction, Id, Image, Layout, Margin, Pos2, Rect, Response, ScrollArea,
-    Sense, Stroke, Ui, UiBuilder, Vec2, ViewportCommand, Widget, WidgetWithState,
+    Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, ViewportCommand, Widget, WidgetWithState,
 };
 use professor_core::Energy;
 use professor_engine::{Action, GCard, GPokemon, ObservedGameState, Target};
@@ -286,9 +287,20 @@ impl Widget for BoardHalf<'_> {
                                         for src in chunk {
                                             let src = energy_icons::energy_icon(src);
                                             let image = Image::new(src)
+                                                .texture_options(
+                                                    TextureOptions::NEAREST.with_mipmap_mode(Some(
+                                                        TextureFilter::Linear,
+                                                    )),
+                                                )
                                                 .max_width(space_lg.x)
                                                 .maintain_aspect_ratio(true);
-                                            ui.add(image);
+                                            let img_rect = ui.add(image).rect;
+                                            ui.painter().rect_stroke(
+                                                img_rect,
+                                                img_rect.size().max_elem(),
+                                                Stroke::new(0.5, Color32::BLACK),
+                                                StrokeKind::Inside,
+                                            );
                                             ui.add_space(space_xxs.x);
                                         }
                                     },
