@@ -1,12 +1,13 @@
 use crate::game_window::{Sizes, Targeting};
-use crate::widgets;
+use crate::{energy_icons, widgets};
 use crossbeam_channel::Sender;
 use eframe::epaint::Color32;
 use egui::panel::Side;
 use egui::{
-    Align, Button, Context, Direction, Id, Layout, Margin, Pos2, Rect, Response, ScrollArea, Sense,
-    Stroke, Ui, Vec2, ViewportCommand, Widget, WidgetWithState,
+    Align, Button, Context, Direction, Id, Image, Layout, Margin, Pos2, Rect, Response, ScrollArea,
+    Sense, Stroke, Ui, UiBuilder, Vec2, ViewportCommand, Widget, WidgetWithState,
 };
+use professor_core::Energy;
 use professor_engine::{Action, GCard, GPokemon, ObservedGameState, Target};
 use std::cell::{Cell, RefCell};
 use std::cmp::PartialEq;
@@ -99,8 +100,8 @@ impl Widget for BoardHalf<'_> {
         let central_x = self.sizes.central_x;
         let stroke_width = self.sizes.stroke_width;
 
-        let _space_xxs = self.sizes.space_xxs;
-        let _space_xs = self.sizes.space_xs;
+        let space_xxs = self.sizes.space_xxs;
+        let space_xs = self.sizes.space_xs;
         let space_sm = self.sizes.space_sm;
         let space_md = self.sizes.space_md;
         let space_lg = self.sizes.space_lg;
@@ -260,6 +261,34 @@ impl Widget for BoardHalf<'_> {
             let card_res = if let Some(pokemon) = pokemon {
                 card = card.source(&*pokemon.base().img_url);
                 let card_res = ui.add(card.clone());
+                // Overlay widget
+                ui.scope_builder(UiBuilder::new().max_rect(card_res.rect), |ui| {
+                    // Health | TODO
+                    // Energy
+                    ui.with_layout(
+                        Layout::from_main_dir_and_cross_align(h_dir, h_align.flip()),
+                        |ui| {
+                            let img_sources = pokemon.attached_energy.iter().filter_map(|energy| {
+                                match energy.base_typed() {
+                                    Energy::Basic(e_type) => {
+                                        Some(energy_icons::energy_icon(e_type))
+                                    }
+                                    Energy::Special(_) => None,
+                                }
+                            });
+                            ui.add_space(space_xs.x);
+                            for src in img_sources {
+                                let image = Image::new(src)
+                                    .max_width(space_md.x)
+                                    .maintain_aspect_ratio(true);
+                                ui.add(image);
+                                ui.add_space(space_xxs.x);
+                            }
+                        },
+                    );
+                });
+                // Ensure cursor is in the right spot
+                ui.advance_cursor_after_rect(card_res.rect);
                 // Magnification effect
                 card_res.on_hover_ui(|ui| {
                     ui.add(
