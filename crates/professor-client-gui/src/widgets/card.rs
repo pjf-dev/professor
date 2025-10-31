@@ -1,4 +1,4 @@
-use egui::{CornerRadius, ImageSource, Response, Stroke, Ui, Vec2};
+use egui::{CornerRadius, ImageSource, Response, Stroke, StrokeKind, Ui, Vec2};
 
 #[derive(Clone, Default)]
 pub struct Card<'a> {
@@ -26,7 +26,7 @@ impl<'a> Card<'a> {
     };
 
     pub fn new() -> Self {
-        Self::EMPTY
+        Self::default()
     }
 
     pub fn rotation(mut self, rotation: f32) -> Self {
@@ -57,24 +57,21 @@ impl<'a> Card<'a> {
 
 impl egui::Widget for Card<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let frame = egui::Frame::new()
-            .corner_radius(self.corner_radius)
-            .stroke(self.stroke);
         let size = self.size.unwrap_or(ui.available_size());
-        frame
-            .show(ui, |ui| {
-                if let Some(source) = self.source {
-                    ui.add_sized(
-                        size,
-                        egui::Image::new(source)
-                            .shrink_to_fit()
-                            .maintain_aspect_ratio(true)
-                            .rotate(self.rotation, Vec2::splat(0.5)),
-                    );
-                } else {
-                    ui.set_min_size(size);
-                }
-            })
-            .response
+
+        ui.allocate_ui(size, |ui| {
+            ui.set_min_size(size);
+            let rect = ui.max_rect();
+            ui.painter()
+                .rect_stroke(rect, self.corner_radius, self.stroke, StrokeKind::Outside);
+            if let Some(source) = self.source {
+                let image = egui::Image::new(source)
+                    .shrink_to_fit()
+                    .maintain_aspect_ratio(true)
+                    .rotate(self.rotation, Vec2::splat(0.5));
+                ui.place(rect, image);
+            }
+        })
+        .response
     }
 }

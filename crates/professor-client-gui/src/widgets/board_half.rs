@@ -7,7 +7,7 @@ use egui::{
     Align, Button, Context, Direction, Id, Layout, Margin, Pos2, Rect, Response, ScrollArea, Sense,
     Stroke, Ui, Vec2, ViewportCommand, Widget, WidgetWithState,
 };
-use professor_engine::{Action, GCard, ObservedGameState, Target};
+use professor_engine::{Action, GCard, GPokemon, ObservedGameState, Target};
 use std::cell::{Cell, RefCell};
 use std::cmp::PartialEq;
 use std::f32::consts::PI;
@@ -42,15 +42,12 @@ impl HalfState {
     }
 }
 
+#[derive(Default)]
 pub enum CardAction {
     Decide(Action),
     Target(Targeting),
+    #[default]
     None,
-}
-impl Default for CardAction {
-    fn default() -> Self {
-        Self::None
-    }
 }
 
 const PRIMARY_HIGHLIGHT: Color32 = Color32::CYAN;
@@ -102,32 +99,38 @@ impl Widget for BoardHalf<'_> {
         let central_x = self.sizes.central_x;
         let stroke_width = self.sizes.stroke_width;
 
-        let space_xs = self.sizes.space_xs;
+        let _space_xxs = self.sizes.space_xxs;
+        let _space_xs = self.sizes.space_xs;
         let space_sm = self.sizes.space_sm;
         let space_md = self.sizes.space_md;
+        let space_lg = self.sizes.space_lg;
 
-        let margin_xs = Margin::from(space_xs);
         let margin_sm = Margin::from(space_sm);
         let margin_md = Margin::from(space_md);
+        let margin_lg = Margin::from(space_lg);
 
         let pass_size = self.sizes.pass_size;
 
-        let (prize_side, deck_side, v_layout, h_layout, rotation) = match self.half {
+        let (prize_side, deck_side, v_dir, h_dir, h_align, rotation) = match self.half {
             HalfType::Player => (
                 Side::Left,
                 Side::Right,
-                Layout::from_main_dir_and_cross_align(Direction::TopDown, Align::Center),
-                Layout::from_main_dir_and_cross_align(Direction::LeftToRight, Align::TOP),
+                Direction::TopDown,
+                Direction::LeftToRight,
+                Align::TOP,
                 0.0,
             ),
             HalfType::Opponent => (
                 Side::Right,
                 Side::Left,
-                Layout::from_main_dir_and_cross_align(Direction::BottomUp, Align::Center),
-                Layout::from_main_dir_and_cross_align(Direction::RightToLeft, Align::BOTTOM),
+                Direction::BottomUp,
+                Direction::RightToLeft,
+                Align::BOTTOM,
                 PI,
             ),
         };
+        let v_layout = Layout::from_main_dir_and_cross_align(v_dir, Align::Center);
+        let h_layout = Layout::from_main_dir_and_cross_align(h_dir, h_align);
 
         let (discard, active, bench, hand_count, prizes) = match self.half {
             HalfType::Player => (
@@ -248,6 +251,32 @@ impl Widget for BoardHalf<'_> {
             }
         };
 
+        let show_pokemon = |pokemon: Option<&GPokemon>, target: Target, ui: &mut Ui| {
+            let mut card = widgets::Card::new()
+                .rotation(rotation)
+                .size(card_size)
+                .corner_radius(card_corner)
+                .stroke(get_stroke(target));
+            let card_res = if let Some(pokemon) = pokemon {
+                card = card.source(&*pokemon.base().img_url);
+                let card_res = ui.add(card.clone());
+                // Magnification effect
+                card_res.on_hover_ui(|ui| {
+                    ui.add(
+                        card.rotation(0.0)
+                            .size(card_size_mag)
+                            .corner_radius(card_corner_mag)
+                            .stroke(Stroke::NONE),
+                    );
+                })
+            } else {
+                ui.add(card)
+            };
+            if has_action(target) && card_res.interact(Sense::click()).clicked() {
+                apply_action(target);
+            }
+        };
+
         let response = egui::Frame::new()
             .show(ui, |ui| {
                 // Prize Cards
@@ -261,17 +290,15 @@ impl Widget for BoardHalf<'_> {
                 .frame(egui::Frame::new().fill(style.visuals.window_fill))
                 .show_inside(ui, |ui| {
                     ui.with_layout(v_layout, |ui| {
-                        ui.add_space(space_sm.y);
+                        ui.add_space(space_md.y);
                         // Prize Cards
-                        let prize_frame_width =
-                            2.0 * (card_size.x + space_sm.x + stroke_width) + space_sm.x;
-                        let prize_frame_height =
-                            3.0 * (card_size.y + space_sm.y + stroke_width) + space_sm.y;
+                        let prize_frame_width = 2.0 * (card_size.x + space_md.x) + space_md.x;
+                        let prize_frame_height = 3.0 * (card_size.y + space_md.y) + space_md.y;
                         ui.allocate_ui(Vec2::new(prize_frame_width, prize_frame_height), |ui| {
                             egui::Frame::new()
                                 .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
                                 .corner_radius(card_corner)
-                                .inner_margin(margin_xs)
+                                .inner_margin(margin_sm)
                                 .show(ui, |ui| {
                                     let chunks = prizes.chunks(2);
                                     let chunks_len = chunks.len();
@@ -296,12 +323,12 @@ impl Widget for BoardHalf<'_> {
                                                     apply_action(target);
                                                 }
                                                 if j != chunk_len - 1 {
-                                                    ui.add_space(space_sm.x);
+                                                    ui.add_space(space_md.x);
                                                 }
                                             }
                                         });
                                         if i != chunks_len - 1 {
-                                            ui.add_space(space_sm.y);
+                                            ui.add_space(space_md.y);
                                         }
                                     }
                                 });
@@ -319,11 +346,11 @@ impl Widget for BoardHalf<'_> {
                 .frame(egui::Frame::new().fill(style.visuals.window_fill))
                 .show_inside(ui, |ui| {
                     ui.with_layout(v_layout, |ui| {
-                        ui.add_space(space_md.y * 2.0);
+                        ui.add_space(space_lg.y * 2.0);
                         egui::Frame::new()
                             .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
                             .corner_radius(card_corner)
-                            .inner_margin(margin_md * 2.0)
+                            .inner_margin(margin_lg * 2.0)
                             .show(ui, |ui| {
                                 // Deck (Mostly decoration, eventually used for animations)
                                 let deck_card = widgets::Card::BACK
@@ -337,7 +364,7 @@ impl Widget for BoardHalf<'_> {
                                 {
                                     apply_action(target_deck);
                                 }
-                                ui.add_space(space_sm.y);
+                                ui.add_space(space_md.y);
                                 // Pass button
                                 match self.half {
                                     HalfType::Player => {
@@ -356,7 +383,7 @@ impl Widget for BoardHalf<'_> {
                                         ui.add_space(pass_size);
                                     }
                                 }
-                                ui.add_space(space_sm.y);
+                                ui.add_space(space_md.y);
                                 // Discard
                                 let mut discard_top = widgets::Card::new()
                                     .rotation(rotation)
@@ -386,58 +413,27 @@ impl Widget for BoardHalf<'_> {
                     .frame(egui::Frame::new().fill(style.visuals.window_fill))
                     .show_inside(ui, |ui| {
                         ui.with_layout(v_layout, |ui| {
-                            ui.add_space(space_xs.y);
+                            ui.add_space(space_sm.y);
                             // Active
-                            let mut active_card = widgets::Card::new()
-                                .rotation(rotation)
-                                .size(card_size)
-                                .corner_radius(card_corner)
-                                .stroke(get_stroke(target_active));
-                            if let Some(active) = active {
-                                active_card = active_card.source(&*active.base().img_url);
-                                let active_clone = active_card.clone();
-                                let active_res = ui.add(active_card);
-                                if has_action(target_active)
-                                    && active_res.interact(Sense::click()).clicked()
-                                {
-                                    apply_action(target_active);
-                                }
-                                active_res.on_hover_ui(|ui| {
-                                    ui.add(
-                                        active_clone
-                                            .rotation(0.0)
-                                            .size(card_size_mag)
-                                            .corner_radius(card_corner_mag)
-                                            .stroke(Stroke::NONE),
-                                    );
-                                });
-                            } else {
-                                let active_res = ui.add(active_card);
-                                if has_action(target_active)
-                                    && active_res.interact(Sense::click()).clicked()
-                                {
-                                    apply_action(target_active);
-                                }
-                            }
-                            ui.add_space(space_xs.y);
+                            show_pokemon(active.as_ref(), target_active, ui);
+                            ui.add_space(space_sm.y);
                             // Bench
                             let bench_len = bench.len();
-                            let bench_space_x = space_sm.x;
-                            let min_bench_width = (5.0 * (card_size.x + (stroke_width * 2.0)))
+                            let bench_space_x = space_md.x;
+                            let min_bench_width = (5.0 * card_size.x)
                                 + (4.0 * bench_space_x)
-                                + (2.0 * space_sm.x)
-                                + 2.0; // 1.0 from stroke
-                            let calc_bench_width = (bench_len as f32
-                                * (card_size.x + (stroke_width * 2.0)))
+                                + (2.0 * space_md.x)
+                                + 1.0; // 1.0 from stroke
+                            let calc_bench_width = (bench_len as f32 * card_size.x)
                                 + ((bench_len - 1) as f32 * bench_space_x)
-                                + (2.0 * space_sm.x)
-                                + 2.0;
+                                + (2.0 * space_md.x)
+                                + 1.0;
                             let bench_width = if min_bench_width < calc_bench_width {
                                 calc_bench_width
                             } else {
                                 min_bench_width
                             };
-                            let bench_height = card_size.y + (space_sm.y * 2.0) + stroke_width;
+                            let bench_height = card_size.y + (space_md.y * 2.0);
                             // println!("bench_width: {bench_width}\ncentral x: {central_x}\nbench space: {}", (central_x - bench_width) / 2.0);
                             ui.with_layout(h_layout, |ui| {
                                 ui.add_space((central_x - bench_width) / 2.0);
@@ -445,49 +441,11 @@ impl Widget for BoardHalf<'_> {
                                     egui::Frame::new()
                                         .stroke(egui::Stroke::new(1.0, egui::Color32::WHITE))
                                         .corner_radius(card_corner)
-                                        .inner_margin(margin_sm)
+                                        .inner_margin(margin_md)
                                         .show(ui, |ui| {
                                             for (i, pokemon) in bench.iter().enumerate() {
                                                 let target = target_bench(i as u8);
-                                                let mut card = widgets::Card::new()
-                                                    .rotation(rotation)
-                                                    .size(card_size)
-                                                    .corner_radius(card_corner)
-                                                    .stroke(get_stroke(target));
-                                                match pokemon {
-                                                    Some(pokemon) => {
-                                                        card =
-                                                            card.source(&*pokemon.base().img_url);
-                                                        let card_clone = card.clone();
-                                                        let res = ui.add(card);
-                                                        if has_action(target)
-                                                            && res
-                                                                .interact(Sense::click())
-                                                                .clicked()
-                                                        {
-                                                            apply_action(target);
-                                                        }
-                                                        res.on_hover_ui(|ui| {
-                                                            ui.add(
-                                                                card_clone
-                                                                    .rotation(0.0)
-                                                                    .size(card_size_mag)
-                                                                    .corner_radius(card_corner_mag)
-                                                                    .stroke(Stroke::NONE),
-                                                            );
-                                                        });
-                                                    }
-                                                    None => {
-                                                        let res = ui.add(card);
-                                                        if has_action(target)
-                                                            && res
-                                                                .interact(Sense::click())
-                                                                .clicked()
-                                                        {
-                                                            apply_action(target);
-                                                        }
-                                                    }
-                                                }
+                                                show_pokemon(pokemon.as_ref(), target, ui);
                                                 if i != bench_len - 1 {
                                                     ui.add_space(bench_space_x);
                                                 }
@@ -495,7 +453,7 @@ impl Widget for BoardHalf<'_> {
                                         });
                                 });
                             });
-                            ui.add_space(space_xs.y);
+                            ui.add_space(space_sm.y);
                             // Hand
                             let total_width = hand_count as f32 * (card_size.x / 2.0);
                             let cursor_pos = {
@@ -510,8 +468,7 @@ impl Widget for BoardHalf<'_> {
                             let start_pos: Pos2 = Pos2::new(
                                 (cursor_pos.x + (central_x / 2.0))
                                     - (total_width / 2.0)
-                                    - (card_size.x / 4.0)
-                                    - stroke_width,
+                                    - (card_size.x / 4.0),
                                 cursor_pos.y,
                             );
                             for i in 0..hand_count {
@@ -593,7 +550,7 @@ impl Widget for BoardHalf<'_> {
         {
             let modal =
                 egui::Modal::new(ui.id().with(format!("{}_discard", self.half.id_prefix())))
-                    .frame(egui::Frame::popup(&style).inner_margin(margin_sm))
+                    .frame(egui::Frame::popup(&style).inner_margin(margin_md))
                     .show(ui.ctx(), |ui| {
                         let mut scroll_area = ScrollArea::horizontal()
                             .min_scrolled_width(self.sizes.discard_modal_width)
@@ -619,7 +576,7 @@ impl Widget for BoardHalf<'_> {
                                         apply_action(target);
                                     }
                                     if i != discard.len() - 1 {
-                                        ui.add_space(space_sm.y);
+                                        ui.add_space(space_md.y);
                                     }
                                 }
                             });
