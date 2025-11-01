@@ -3,7 +3,9 @@ use crate::agent::PlayerAgent;
 use crate::game_state::{GPokemon, GameState, PlayerState};
 use crate::step_result::{ActiveDiff, BenchDiff, CardVecDiff, Diff, PokemonDiff, StepResult};
 use crate::{GCard, GEnergy, GTrainer};
-use professor_core::{Card, CardData, PlayerID, PokemonStage, SharedCard, StatusFlags};
+use professor_core::{
+    Card, CardData, PlayerID, PokemonStage, SharedCard, StatusFlags, TrainerType,
+};
 use rand::Rng;
 use std::collections::HashMap;
 
@@ -496,20 +498,40 @@ impl Game {
             Action::PlayItem { hand_index }
             | Action::PlaySupporter { hand_index }
             | Action::PlayStadium { hand_index } => {
-                let player = &mut self.state.player_state[pid];
-                if hand_index as usize >= player.hand.len() {
+                let hand_index = hand_index as usize;
+                if hand_index >= self.state.player_state[pid].hand.len() {
                     return StepResult::Rejected;
                 }
 
-                let card = player.hand.remove(hand_index as usize);
+                let card = self.state.player_state[pid]
+                    .hand
+                    .extract_if(hand_index..=hand_index, |card| {
+                        if let CardData::Trainer(trainer) = &card.data
+                            && trainer.r#type != TrainerType::Tool
+                        {
+                            return true;
+                        }
+                        false
+                    })
+                    .next();
 
                 // Set played flag
-                if let CardData::Trainer(trainer) = &card.data {
+                if let Some(card) = card {
+                    let CardData::Trainer(trainer) = &card.data else {
+                        unreachable!()
+                    };
+                    diffs.push(Diff::PlayerHand(CardVecDiff::Removed(vec![hand_index])));
+                    let player = &mut self.state.player_state[pid];
                     match trainer.r#type {
                         professor_core::TrainerType::Supporter => {
                             if player.played_supporter {
                                 return StepResult::Rejected;
                             }
+                            player.discard.push(card.clone());
+                            diffs.push(Diff::PlayerDiscard(CardVecDiff::Added(vec![card])));
+
+                            // TODO: Execute supporter effect
+
                             player.played_supporter = true;
                         }
                         professor_core::TrainerType::Stadium => {
@@ -517,18 +539,37 @@ impl Game {
                                 return StepResult::Rejected;
                             }
                             player.played_stadium = true;
-                            // TODO: Move stadium to discard
-                            self.state.stadium = Some(SharedCard::clone(&card));
+                            if let Some((old_stadium, old_pid)) = std::mem::replace(
+                                &mut self.state.stadium,
+                                Some((SharedCard::clone(&card), self.state.turn)),
+                            ) {
+                                if old_pid == self.state.turn {
+                                    player.discard.push(old_stadium.clone());
+                                    diffs.push(Diff::PlayerDiscard(CardVecDiff::Added(vec![
+                                        old_stadium,
+                                    ])))
+                                } else {
+                                    self.state.player_state[pid ^ 1]
+                                        .discard
+                                        .push(old_stadium.clone());
+                                    diffs.push(Diff::OpponentDiscard(CardVecDiff::Added(vec![
+                                        old_stadium,
+                                    ])))
+                                }
+                            }
                             diffs.push(Diff::Stadium(Some(card)));
+                            // TODO: Execute initial stadium effect if needed
                         }
-                        _ => {}
+                        TrainerType::Item => {
+                            player.discard.push(card.clone());
+                            diffs.push(Diff::PlayerDiscard(CardVecDiff::Added(vec![card])));
+                            // TODO: Execute item effect
+                        }
+                        TrainerType::Tool => unreachable!(),
                     }
+                } else {
+                    return StepResult::Rejected;
                 }
-
-                diffs.push(Diff::PlayerHand(CardVecDiff::Removed(vec![
-                    hand_index as usize,
-                ])));
-                // TODO: Execute trainer effect
             }
 
             Action::AttachTool {
@@ -550,17 +591,21 @@ impl Game {
                     };
 
                     if let Some(target_poke) = target {
-                        if target_poke.attached_tool.is_some() {
-                            return StepResult::Rejected;
-                        }
-
                         let trainer =
                             GTrainer::new(player.hand.remove(hand_index as usize)).unwrap();
-                        target_poke.attached_tool = Some(trainer.clone());
 
                         diffs.push(Diff::PlayerHand(CardVecDiff::Removed(vec![
                             hand_index as usize,
                         ])));
+
+                        if let Some(old_tool) =
+                            std::mem::replace(&mut target_poke.attached_tool, Some(trainer.clone()))
+                        {
+                            // Todo: Remove old tool effect if necessary
+                            diffs.push(Diff::PlayerDiscard(CardVecDiff::Added(vec![
+                                old_tool.into_base(),
+                            ])))
+                        }
 
                         let pokemon_diff = vec![PokemonDiff::ToolAttached(trainer)];
                         match target_spec {
@@ -575,6 +620,8 @@ impl Game {
                             }
                             _ => {}
                         }
+
+                        // Todo: Apply tool effect
                     } else {
                         return StepResult::Rejected;
                     }
