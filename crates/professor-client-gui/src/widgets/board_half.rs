@@ -442,7 +442,7 @@ impl Widget for BoardHalf<'_> {
                                     .size(card_size)
                                     .corner_radius(card_corner)
                                     .stroke(get_stroke(target_discard));
-                                if let Some(top) = discard.first() {
+                                if let Some(top) = discard.last() {
                                     discard_top = discard_top.source(&*top.img_url);
                                 }
                                 let discard_res = ui.add(discard_top);
@@ -614,7 +614,7 @@ impl Widget for BoardHalf<'_> {
                         }
                         scroll_area.show(ui, |ui| {
                             ui.with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
-                                for (i, card) in discard.iter().enumerate() {
+                                for (i, card) in discard.iter().rev().enumerate() {
                                     let target = target_discard_modal(i as u8);
                                     let card = widgets::Card::new()
                                         .source(&*card.img_url)

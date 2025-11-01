@@ -8,6 +8,7 @@ pub trait GCard: Sized {
     type BaseType;
     fn new(base: SharedCard) -> Option<Self>;
     fn base(&self) -> &SharedCard;
+    fn into_base(self) -> SharedCard;
     fn base_typed(&self) -> &Self::BaseType;
 }
 
@@ -25,6 +26,9 @@ impl GCard for GEnergy {
     }
     fn base(&self) -> &SharedCard {
         &self.base
+    }
+    fn into_base(self) -> SharedCard {
+        self.base
     }
     fn base_typed(&self) -> &Self::BaseType {
         match &self.base.data {
@@ -48,6 +52,9 @@ impl GCard for GTrainer {
     }
     fn base(&self) -> &SharedCard {
         &self.base
+    }
+    fn into_base(self) -> SharedCard {
+        self.base
     }
     fn base_typed(&self) -> &Self::BaseType {
         match &self.base.data {
@@ -86,6 +93,9 @@ impl GCard for GPokemon {
     }
     fn base(&self) -> &SharedCard {
         &self.base
+    }
+    fn into_base(self) -> SharedCard {
+        self.base
     }
     fn base_typed(&self) -> &Self::BaseType {
         match &self.base.data {
@@ -216,8 +226,8 @@ impl PlayerState {
 
 pub struct GameState {
     pub player_state: [PlayerState; 2],
-    pub stadium: Option<SharedCard>, // Stadium card in play
-    pub turn: PlayerID,              // Indicates p1 turn (false, 0) or p2 turn (true, 1)
+    pub stadium: Option<(SharedCard, PlayerID)>, // Stadium card in play and player it belongs to
+    pub turn: PlayerID, // Indicates p1 turn (false, 0) or p2 turn (true, 1)
     pub started: bool, // Indicates if game already started by performing initial actions (shuffle, draw, prize, etc)
     pub ended: bool,
 }
@@ -231,26 +241,4 @@ impl GameState {
             ended: false,
         }
     }
-
-    // pub(crate) fn observe(&'a self, pid: PlayerID) -> ObservedGameState<'a> {
-    //     let pid = pid as usize;
-    //     let opp = pid ^ 1; // 0 -> 1, 1 -> 0
-    //     let player_state = &self.player_state[pid];
-    //     let opponent_state = &self.player_state[opp];
-    //     ObservedGameState {
-    //         player_active: player_state.active_pokemon.as_ref(),
-    //         opponent_active: opponent_state.active_pokemon.as_ref(),
-    //         player_bench: &player_state.bench,
-    //         opponent_bench: &opponent_state.bench,
-    //         player_hand: &player_state.hand,
-    //         opponent_hand_count: opponent_state.hand.len() as u8, // hand len should never exceed 60 in theory
-    //         player_discard: &player_state.discard,
-    //         opponent_discard: &opponent_state.discard,
-    //         stadium: self.stadium,
-    //         played_energy: player_state.played_energy,
-    //         played_supporter: player_state.played_supporter,
-    //         played_stadium: player_state.played_stadium,
-    //         retreated: player_state.retreated,
-    //     }
-    // }
 }
