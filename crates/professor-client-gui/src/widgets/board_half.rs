@@ -5,8 +5,9 @@ use eframe::epaint::Color32;
 use eframe::epaint::textures::{TextureFilter, TextureOptions};
 use egui::panel::Side;
 use egui::{
-    Align, Button, Context, Direction, Id, Image, Layout, Margin, Pos2, Rect, Response, ScrollArea,
-    Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, ViewportCommand, Widget, WidgetWithState,
+    Align, Button, Context, Direction, Frame, Id, Image, Layout, Margin, Pos2, Rect, Response,
+    RichText, ScrollArea, Sense, Shadow, Stroke, StrokeKind, Ui, UiBuilder, Vec2, ViewportCommand,
+    Widget, WidgetWithState,
 };
 use professor_core::Energy;
 use professor_engine::{Action, GCard, GPokemon, ObservedGameState, Target};
@@ -113,25 +114,25 @@ impl Widget for BoardHalf<'_> {
 
         let pass_size = self.sizes.pass_size;
 
-        let (prize_side, deck_side, (v_dir, rev_v_dir), h_dir, h_align, rotation) = match self.half
-        {
-            HalfType::Player => (
-                Side::Left,
-                Side::Right,
-                (Direction::TopDown, Direction::BottomUp),
-                Direction::LeftToRight,
-                Align::TOP,
-                0.0,
-            ),
-            HalfType::Opponent => (
-                Side::Right,
-                Side::Left,
-                (Direction::BottomUp, Direction::TopDown),
-                Direction::RightToLeft,
-                Align::BOTTOM,
-                PI,
-            ),
-        };
+        let (prize_side, deck_side, (v_dir, rev_v_dir), (h_dir, rev_h_dir), h_align, rotation) =
+            match self.half {
+                HalfType::Player => (
+                    Side::Left,
+                    Side::Right,
+                    (Direction::TopDown, Direction::BottomUp),
+                    (Direction::LeftToRight, Direction::RightToLeft),
+                    Align::TOP,
+                    0.0,
+                ),
+                HalfType::Opponent => (
+                    Side::Right,
+                    Side::Left,
+                    (Direction::BottomUp, Direction::TopDown),
+                    (Direction::RightToLeft, Direction::LeftToRight),
+                    Align::BOTTOM,
+                    PI,
+                ),
+            };
         let v_layout = Layout::from_main_dir_and_cross_align(v_dir, Align::Center);
         let h_layout = Layout::from_main_dir_and_cross_align(h_dir, h_align);
 
@@ -265,7 +266,39 @@ impl Widget for BoardHalf<'_> {
                 let card_res = ui.add(card.clone());
                 // Overlay widget
                 ui.scope_builder(UiBuilder::new().max_rect(card_res.rect), |ui| {
-                    // Health | TODO
+                    // Health
+                    ui.with_layout(
+                        Layout::from_main_dir_and_cross_align(rev_h_dir, h_align),
+                        |ui| {
+                            Frame::new()
+                                .corner_radius(card_corner)
+                                .stroke(Stroke::new(1.0, Color32::WHITE))
+                                .fill(Color32::WHITE)
+                                .shadow(Shadow {
+                                    offset: [0, 0],
+                                    blur: 1,
+                                    spread: 1,
+                                    color: Color32::BLACK,
+                                })
+                                .show(ui, |ui| {
+                                    let health_str = format!("{}hp", pokemon.current_hp);
+                                    let label = RichText::new(health_str)
+                                        .size(space_md.y)
+                                        .color(Color32::BLACK);
+                                    ui.label(label);
+                                    let src =
+                                        energy_icons::energy_icon(&pokemon.base_typed().r#type);
+                                    let image = Image::new(src)
+                                        .texture_options(
+                                            TextureOptions::NEAREST
+                                                .with_mipmap_mode(Some(TextureFilter::Linear)),
+                                        )
+                                        .max_height(space_md.y)
+                                        .maintain_aspect_ratio(true);
+                                    ui.add(image);
+                                });
+                        },
+                    );
                     // Energy
                     ui.with_layout(
                         Layout::from_main_dir_and_cross_align(rev_v_dir, Align::Center),
