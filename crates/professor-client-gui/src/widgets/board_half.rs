@@ -281,11 +281,7 @@ impl Widget for BoardHalf<'_> {
                                     color: Color32::BLACK,
                                 })
                                 .show(ui, |ui| {
-                                    let health_str = format!("{}hp", pokemon.current_hp);
-                                    let label = RichText::new(health_str)
-                                        .size(space_md.y)
-                                        .color(Color32::BLACK);
-                                    ui.label(label);
+                                    ui.add_space(space_xxs.x);
                                     let src =
                                         energy_icons::energy_icon(&pokemon.base_typed().r#type);
                                     let image = Image::new(src)
@@ -296,6 +292,13 @@ impl Widget for BoardHalf<'_> {
                                         .max_height(space_md.y)
                                         .maintain_aspect_ratio(true);
                                     ui.add(image);
+                                    ui.add_space(space_xxs.x);
+                                    let health_str = format!("{}hp", pokemon.current_hp);
+                                    let label = RichText::new(health_str)
+                                        .size(space_md.y)
+                                        .color(Color32::BLACK);
+                                    ui.label(label);
+                                    ui.add_space(space_xxs.x);
                                 });
                         },
                     );
