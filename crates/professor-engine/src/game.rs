@@ -539,10 +539,11 @@ impl Game {
                                 return StepResult::Rejected;
                             }
                             player.played_stadium = true;
-                            if let Some((old_stadium, old_pid)) = std::mem::replace(
-                                &mut self.state.stadium,
-                                Some((SharedCard::clone(&card), self.state.turn)),
-                            ) {
+                            if let Some((old_stadium, old_pid)) = self
+                                .state
+                                .stadium
+                                .replace((SharedCard::clone(&card), self.state.turn))
+                            {
                                 if old_pid == self.state.turn {
                                     player.discard.push(old_stadium.clone());
                                     diffs.push(Diff::PlayerDiscard(CardVecDiff::Added(vec![
@@ -598,9 +599,7 @@ impl Game {
                             hand_index as usize,
                         ])));
 
-                        if let Some(old_tool) =
-                            std::mem::replace(&mut target_poke.attached_tool, Some(trainer.clone()))
-                        {
+                        if let Some(old_tool) = target_poke.attached_tool.replace(trainer.clone()) {
                             // Todo: Remove old tool effect if necessary
                             diffs.push(Diff::PlayerDiscard(CardVecDiff::Added(vec![
                                 old_tool.into_base(),
