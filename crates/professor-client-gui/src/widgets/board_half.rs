@@ -265,87 +265,93 @@ impl Widget for BoardHalf<'_> {
                 card = card.source(&*pokemon.base().img_url);
                 let card_res = ui.add(card.clone());
                 // Overlay widget
-                ui.scope_builder(UiBuilder::new().max_rect(card_res.rect), |ui| {
-                    // Health
-                    ui.with_layout(
-                        Layout::from_main_dir_and_cross_align(rev_h_dir, h_align),
-                        |ui| {
-                            Frame::new()
-                                .corner_radius(card_corner)
-                                .stroke(Stroke::new(1.0, Color32::WHITE))
-                                .fill(Color32::WHITE)
-                                .shadow(Shadow {
-                                    offset: [0, 0],
-                                    blur: 1,
-                                    spread: 1,
-                                    color: Color32::BLACK,
-                                })
-                                .show(ui, |ui| {
-                                    ui.add_space(space_xxs.x);
-                                    let src =
-                                        energy_icons::energy_icon(&pokemon.base_typed().r#type);
-                                    let image = Image::new(src)
-                                        .texture_options(
-                                            TextureOptions::NEAREST
-                                                .with_mipmap_mode(Some(TextureFilter::Linear)),
-                                        )
-                                        .max_height(space_md.y)
-                                        .maintain_aspect_ratio(true);
-                                    ui.add(image);
-                                    ui.add_space(space_xxs.x);
-                                    let health_str = format!("{}hp", pokemon.current_hp);
-                                    let label = RichText::new(health_str)
-                                        .size(space_md.y)
-                                        .color(Color32::BLACK);
-                                    ui.label(label);
-                                    ui.add_space(space_xxs.x);
-                                });
-                        },
-                    );
-                    // Energy
-                    ui.with_layout(
-                        Layout::from_main_dir_and_cross_align(rev_v_dir, Align::Center),
-                        |ui| {
-                            ui.add_space(space_xs.y);
-                            let e_types = pokemon
-                                .attached_energy
-                                .iter()
-                                .filter_map(|energy| match energy.base_typed() {
-                                    Energy::Basic(e_type) => Some(e_type),
-                                    Energy::Special(_) => None,
-                                })
-                                .collect::<Vec<_>>();
-                            for chunk in e_types.chunks(5) {
-                                ui.with_layout(
-                                    Layout::from_main_dir_and_cross_align(h_dir, h_align.flip()),
-                                    |ui| {
+                ui.scope_builder(
+                    UiBuilder::new().layout(v_layout).max_rect(card_res.rect),
+                    |ui| {
+                        // Health
+                        ui.with_layout(
+                            Layout::from_main_dir_and_cross_align(rev_h_dir, h_align),
+                            |ui| {
+                                Frame::new()
+                                    .corner_radius(card_corner)
+                                    .stroke(Stroke::new(1.0, Color32::WHITE))
+                                    .fill(Color32::WHITE)
+                                    .shadow(Shadow {
+                                        offset: [0, 0],
+                                        blur: 1,
+                                        spread: 1,
+                                        color: Color32::BLACK,
+                                    })
+                                    .show(ui, |ui| {
                                         ui.add_space(space_xxs.x);
-                                        for src in chunk {
-                                            let src = energy_icons::energy_icon(src);
-                                            let image = Image::new(src)
-                                                .texture_options(
-                                                    TextureOptions::NEAREST.with_mipmap_mode(Some(
-                                                        TextureFilter::Linear,
-                                                    )),
-                                                )
-                                                .max_width(space_lg.x)
-                                                .maintain_aspect_ratio(true);
-                                            let img_rect = ui.add(image).rect;
-                                            ui.painter().rect_stroke(
-                                                img_rect,
-                                                img_rect.size().max_elem(),
-                                                Stroke::new(0.5, Color32::BLACK),
-                                                StrokeKind::Inside,
-                                            );
+                                        let src =
+                                            energy_icons::energy_icon(&pokemon.base_typed().r#type);
+                                        let image = Image::new(src)
+                                            .texture_options(
+                                                TextureOptions::NEAREST
+                                                    .with_mipmap_mode(Some(TextureFilter::Linear)),
+                                            )
+                                            .max_height(space_md.y)
+                                            .maintain_aspect_ratio(true);
+                                        ui.add(image);
+                                        ui.add_space(space_xxs.x);
+                                        let health_str = format!("{}hp", pokemon.current_hp);
+                                        let label = RichText::new(health_str)
+                                            .size(space_md.y)
+                                            .color(Color32::BLACK);
+                                        ui.label(label);
+                                        ui.add_space(space_xxs.x);
+                                    });
+                            },
+                        );
+                        // Energy
+                        ui.with_layout(
+                            Layout::from_main_dir_and_cross_align(rev_v_dir, Align::Center),
+                            |ui| {
+                                ui.add_space(space_xs.y);
+                                let e_types = pokemon
+                                    .attached_energy
+                                    .iter()
+                                    .filter_map(|energy| match energy.base_typed() {
+                                        Energy::Basic(e_type) => Some(e_type),
+                                        Energy::Special(_) => None,
+                                    })
+                                    .collect::<Vec<_>>();
+                                for chunk in e_types.chunks(5) {
+                                    ui.with_layout(
+                                        Layout::from_main_dir_and_cross_align(
+                                            h_dir,
+                                            h_align.flip(),
+                                        ),
+                                        |ui| {
                                             ui.add_space(space_xxs.x);
-                                        }
-                                    },
-                                );
-                                ui.add_space(space_xxs.y);
-                            }
-                        },
-                    );
-                });
+                                            for src in chunk {
+                                                let src = energy_icons::energy_icon(src);
+                                                let image = Image::new(src)
+                                                    .texture_options(
+                                                        TextureOptions::NEAREST.with_mipmap_mode(
+                                                            Some(TextureFilter::Linear),
+                                                        ),
+                                                    )
+                                                    .max_width(space_lg.x)
+                                                    .maintain_aspect_ratio(true);
+                                                let img_rect = ui.add(image).rect;
+                                                ui.painter().rect_stroke(
+                                                    img_rect,
+                                                    img_rect.size().max_elem(),
+                                                    Stroke::new(0.5, Color32::BLACK),
+                                                    StrokeKind::Inside,
+                                                );
+                                                ui.add_space(space_xxs.x);
+                                            }
+                                        },
+                                    );
+                                    ui.add_space(space_xxs.y);
+                                }
+                            },
+                        );
+                    },
+                );
                 // Ensure cursor is in the right spot
                 ui.advance_cursor_after_rect(card_res.rect);
                 // Magnification effect
