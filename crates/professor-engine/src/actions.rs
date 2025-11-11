@@ -16,7 +16,7 @@ pub enum Action {
     },
     EvolvePokemon {
         hand_index: u8,
-        target_pokemon: Target,
+        target_pokemon: PokemonTarget,
     },
     SetActiveFromBench {
         bench_index: u8,
@@ -25,7 +25,7 @@ pub enum Action {
     // Energy actions
     AttachEnergy {
         hand_index: u8,
-        target_pokemon: Target,
+        target_pokemon: PokemonTarget,
     },
 
     // Trainer actions
@@ -40,7 +40,7 @@ pub enum Action {
     },
     AttachTool {
         hand_index: u8,
-        target_pokemon: Target,
+        target_pokemon: PokemonTarget,
     },
 
     // Battle actions
@@ -59,24 +59,6 @@ pub enum Action {
     Panic, // Designates agent is in a panic state and game should end abruptly
 }
 
-#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
-pub enum Target {
-    PlayerActive,
-    OpponentActive,
-    PlayerBench(u8), // Bench index (0-4)
-    OpponentBench(u8),
-    PlayerHand(u8), // Hand index
-    OpponentHand(u8),
-    PlayerDiscard,
-    OpponentDiscard,
-    PlayerDeck,
-    OpponentDeck,
-    PlayerPrize(u8), // Prize index
-    OpponentPrize(u8),
-    PlayerDiscardModal(u8),
-    OpponentDiscardModal(u8),
-}
-
 #[derive(Debug, Clone)]
 pub enum ChoiceSpec {
     // Card drawing and setup
@@ -93,7 +75,7 @@ pub enum ChoiceSpec {
     },
     EvolvePokemon {
         /// Hand index + list of available targets
-        evolution_choices: HashMap<u8, Vec<Target>>,
+        evolution_choices: HashMap<u8, Vec<PokemonTarget>>,
     },
     SetActiveFromBench {
         bench_indices: Vec<u8>,
@@ -102,7 +84,7 @@ pub enum ChoiceSpec {
     // Energy choices
     AttachEnergy {
         hand_indices: Vec<u8>,
-        valid_targets: Vec<Target>,
+        valid_targets: Vec<PokemonTarget>,
     },
 
     // Trainer choices
@@ -117,7 +99,7 @@ pub enum ChoiceSpec {
     },
     AttachTool {
         hand_indices: Vec<u8>,
-        valid_targets: Vec<Target>,
+        valid_targets: Vec<PokemonTarget>,
     },
 
     // Battle choices
@@ -136,6 +118,24 @@ pub enum ChoiceSpec {
 #[derive(Debug, Clone)]
 pub struct AttackChoice {
     pub attack_index: u8,
-    pub target: Vec<Target>,
+    pub target: Vec<PokemonTarget>,
     pub energy_cost: u8,
+}
+
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
+pub enum PokemonTarget {
+    PlayerActive,
+    OpponentActive,
+    PlayerBench(u8), // Bench index (0-4)
+    OpponentBench(u8),
+    PlayerHand(u8), // Hand index
+    OpponentHand(u8),
+    PlayerDiscard,
+    OpponentDiscard,
+    PlayerDeck,
+    OpponentDeck,
+    PlayerPrize(u8), // Prize index
+    OpponentPrize(u8),
+    PlayerDiscardModal(u8),
+    OpponentDiscardModal(u8),
 }

@@ -8,7 +8,7 @@ use egui::{
     Stroke, UiKind, ViewportCommand,
 };
 use professor_core::SharedCard;
-use professor_engine::{Action, ChoiceSpec, ObservedGameState, StepResult, Target};
+use professor_engine::{Action, ChoiceSpec, ObservedGameState, PokemonTarget, StepResult};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -45,17 +45,17 @@ struct MulliganStats {
 }
 
 struct Choices {
-    draw: Option<(u8, u8)>,                   // draw count
-    prize: Option<u8>,                        // prize count
-    play_starter: Option<Vec<u8>>,            // hand indexes
-    play_basic: Option<(Vec<u8>, Vec<u8>)>,   // hand indexes, bench indexes
-    evolve: Option<HashMap<u8, Vec<Target>>>, // hand index + list of legal targets
-    set_active: Option<Vec<u8>>,              // bench indexes
-    energy: Option<(Vec<u8>, Vec<Target>)>,   // hand indexes, legal targets
-    item: Option<Vec<u8>>,                    // hand indexes
-    supporter: Option<Vec<u8>>,               // hand indexes
-    stadium: Option<Vec<u8>>,                 // hand indexes
-    tool: Option<(Vec<u8>, Vec<Target>)>,     // hand indexes, legal targets
+    draw: Option<(u8, u8)>,                          // draw count
+    prize: Option<u8>,                               // prize count
+    play_starter: Option<Vec<u8>>,                   // hand indexes
+    play_basic: Option<(Vec<u8>, Vec<u8>)>,          // hand indexes, bench indexes
+    evolve: Option<HashMap<u8, Vec<PokemonTarget>>>, // hand index + list of legal targets
+    set_active: Option<Vec<u8>>,                     // bench indexes
+    energy: Option<(Vec<u8>, Vec<PokemonTarget>)>,   // hand indexes, legal targets
+    item: Option<Vec<u8>>,                           // hand indexes
+    supporter: Option<Vec<u8>>,                      // hand indexes
+    stadium: Option<Vec<u8>>,                        // hand indexes
+    tool: Option<(Vec<u8>, Vec<PokemonTarget>)>,     // hand indexes, legal targets
     // attack: ,
     retreat: Option<(u8, Vec<u8>)>, // req energy, bench indexes
     pass: bool,                     // Is almost always true
@@ -141,8 +141,8 @@ impl Choices {
 
 #[derive(Default)]
 pub struct Targeting {
-    pub sources: Option<HashMap<Target, CardAction>>,
-    pub targets: Option<HashMap<Target, CardAction>>,
+    pub sources: Option<HashMap<PokemonTarget, CardAction>>,
+    pub targets: Option<HashMap<PokemonTarget, CardAction>>,
     pub pass_enabled: bool,
 }
 
@@ -368,14 +368,14 @@ impl GameWindow {
                     .filter(|i| starter_choices.contains(&(*i as u8)))
                     .map(|i| {
                         (
-                            Target::PlayerHand(i as u8),
+                            PokemonTarget::PlayerHand(i as u8),
                             CardAction::Decide(Action::PlayStarterPokemon {
                                 hand_index: i as u8,
                             }),
                         )
                     })
                     .collect();
-                targets = [(Target::PlayerActive, CardAction::None)].into();
+                targets = [(PokemonTarget::PlayerActive, CardAction::None)].into();
             } else {
                 // Hand targeting
                 // basic, energy, item, supporter, tool, stadium should all be exclusive of each other on each card
@@ -384,12 +384,12 @@ impl GameWindow {
                         && hand_indexes.contains(&(i as u8))
                     {
                         let action_sources =
-                            [(Target::PlayerHand(i as u8), CardAction::None)].into();
+                            [(PokemonTarget::PlayerHand(i as u8), CardAction::None)].into();
                         let action_targets = bench_indexes
                             .iter()
                             .map(|&bench_index| {
                                 (
-                                    Target::PlayerBench(bench_index),
+                                    PokemonTarget::PlayerBench(bench_index),
                                     CardAction::Decide(Action::PlayBasicPokemon {
                                         hand_index: i as u8,
                                         bench_index,
@@ -398,7 +398,7 @@ impl GameWindow {
                             })
                             .collect();
                         sources.insert(
-                            Target::PlayerHand(i as u8),
+                            PokemonTarget::PlayerHand(i as u8),
                             CardAction::Target(Targeting {
                                 sources: Some(action_sources),
                                 targets: Some(action_targets),
@@ -409,7 +409,7 @@ impl GameWindow {
                         && let Some(evo_targets) = evos.get(&(i as u8))
                     {
                         let action_sources =
-                            [(Target::PlayerHand(i as u8), CardAction::None)].into();
+                            [(PokemonTarget::PlayerHand(i as u8), CardAction::None)].into();
                         let action_targets = evo_targets
                             .iter()
                             .map(|&target| {
@@ -423,7 +423,7 @@ impl GameWindow {
                             })
                             .collect();
                         sources.insert(
-                            Target::PlayerHand(i as u8),
+                            PokemonTarget::PlayerHand(i as u8),
                             CardAction::Target(Targeting {
                                 sources: Some(action_sources),
                                 targets: Some(action_targets),
@@ -434,7 +434,7 @@ impl GameWindow {
                         && hand_indexes.contains(&(i as u8))
                     {
                         let action_sources =
-                            [(Target::PlayerHand(i as u8), CardAction::None)].into();
+                            [(PokemonTarget::PlayerHand(i as u8), CardAction::None)].into();
                         let action_targets = targets
                             .iter()
                             .map(|&target| {
@@ -448,7 +448,7 @@ impl GameWindow {
                             })
                             .collect();
                         sources.insert(
-                            Target::PlayerHand(i as u8),
+                            PokemonTarget::PlayerHand(i as u8),
                             CardAction::Target(Targeting {
                                 sources: Some(action_sources),
                                 targets: Some(action_targets),
@@ -459,14 +459,14 @@ impl GameWindow {
                         && item_indexes.contains(&(i as u8))
                     {
                         let action_sources = [(
-                            Target::PlayerHand(i as u8),
+                            PokemonTarget::PlayerHand(i as u8),
                             CardAction::Decide(Action::PlayItem {
                                 hand_index: i as u8,
                             }),
                         )]
                         .into();
                         sources.insert(
-                            Target::PlayerHand(i as u8),
+                            PokemonTarget::PlayerHand(i as u8),
                             CardAction::Target(Targeting {
                                 sources: Some(action_sources),
                                 targets: None,
@@ -477,14 +477,14 @@ impl GameWindow {
                         && supporter_indexes.contains(&(i as u8))
                     {
                         let action_sources = [(
-                            Target::PlayerHand(i as u8),
+                            PokemonTarget::PlayerHand(i as u8),
                             CardAction::Decide(Action::PlaySupporter {
                                 hand_index: i as u8,
                             }),
                         )]
                         .into();
                         sources.insert(
-                            Target::PlayerHand(i as u8),
+                            PokemonTarget::PlayerHand(i as u8),
                             CardAction::Target(Targeting {
                                 sources: Some(action_sources),
                                 targets: None,
@@ -495,14 +495,14 @@ impl GameWindow {
                         && stadium_indexes.contains(&(i as u8))
                     {
                         let action_sources = [(
-                            Target::PlayerHand(i as u8),
+                            PokemonTarget::PlayerHand(i as u8),
                             CardAction::Decide(Action::PlayStadium {
                                 hand_index: i as u8,
                             }),
                         )]
                         .into();
                         sources.insert(
-                            Target::PlayerHand(i as u8),
+                            PokemonTarget::PlayerHand(i as u8),
                             CardAction::Target(Targeting {
                                 sources: Some(action_sources),
                                 targets: None,
@@ -513,7 +513,7 @@ impl GameWindow {
                         && tool_indexes.contains(&(i as u8))
                     {
                         let action_sources =
-                            [(Target::PlayerHand(i as u8), CardAction::None)].into();
+                            [(PokemonTarget::PlayerHand(i as u8), CardAction::None)].into();
                         let action_targets = targets
                             .iter()
                             .map(|&target| {
@@ -527,7 +527,7 @@ impl GameWindow {
                             })
                             .collect();
                         sources.insert(
-                            Target::PlayerHand(i as u8),
+                            PokemonTarget::PlayerHand(i as u8),
                             CardAction::Target(Targeting {
                                 sources: Some(action_sources),
                                 targets: Some(action_targets),
@@ -536,12 +536,12 @@ impl GameWindow {
                         );
                     } else if let Some((_retreat_cost, bench_indexes)) = &choices.retreat {
                         let action_sources =
-                            [(Target::PlayerHand(i as u8), CardAction::None)].into();
+                            [(PokemonTarget::PlayerHand(i as u8), CardAction::None)].into();
                         let action_targets = bench_indexes
                             .iter()
                             .map(|&i| {
                                 (
-                                    Target::PlayerBench(i),
+                                    PokemonTarget::PlayerBench(i),
                                     CardAction::Decide(Action::Retreat {
                                         energy_indices: vec![], // Todo: Energy selection
                                         bench_index: i,
@@ -550,7 +550,7 @@ impl GameWindow {
                             })
                             .collect();
                         sources.insert(
-                            Target::PlayerHand(i as u8),
+                            PokemonTarget::PlayerHand(i as u8),
                             CardAction::Target(Targeting {
                                 sources: Some(action_sources),
                                 targets: Some(action_targets),
