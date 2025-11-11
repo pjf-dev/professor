@@ -10,7 +10,7 @@ use egui::{
     Widget, WidgetWithState,
 };
 use professor_core::Energy;
-use professor_engine::{Action, GCard, GPokemon, ObservedGameState, Target};
+use professor_engine::{Action, GCard, GPokemon, ObservedGameState, PokemonTarget};
 use std::cell::{Cell, RefCell};
 use std::cmp::PartialEq;
 use std::f32::consts::PI;
@@ -163,31 +163,31 @@ impl Widget for BoardHalf<'_> {
             target_prize,
             target_deck,
         ): (
-            Target,
-            fn(u8) -> Target,
-            fn(u8) -> Target,
-            Target,
-            fn(u8) -> Target,
-            fn(u8) -> Target,
-            Target,
+            PokemonTarget,
+            fn(u8) -> PokemonTarget,
+            fn(u8) -> PokemonTarget,
+            PokemonTarget,
+            fn(u8) -> PokemonTarget,
+            fn(u8) -> PokemonTarget,
+            PokemonTarget,
         ) = match self.half {
             HalfType::Player => (
-                Target::PlayerActive,
-                |i: u8| Target::PlayerBench(i),
-                |i: u8| Target::PlayerHand(i),
-                Target::PlayerDiscard,
-                |i: u8| Target::PlayerDiscardModal(i),
-                |i: u8| Target::PlayerPrize(i),
-                Target::PlayerDeck,
+                PokemonTarget::PlayerActive,
+                |i: u8| PokemonTarget::PlayerBench(i),
+                |i: u8| PokemonTarget::PlayerHand(i),
+                PokemonTarget::PlayerDiscard,
+                |i: u8| PokemonTarget::PlayerDiscardModal(i),
+                |i: u8| PokemonTarget::PlayerPrize(i),
+                PokemonTarget::PlayerDeck,
             ),
             HalfType::Opponent => (
-                Target::OpponentActive,
-                |i: u8| Target::OpponentBench(i),
-                |i: u8| Target::OpponentHand(i),
-                Target::OpponentDiscard,
-                |i: u8| Target::OpponentDiscardModal(i),
-                |i: u8| Target::OpponentPrize(i),
-                Target::OpponentDeck,
+                PokemonTarget::OpponentActive,
+                |i: u8| PokemonTarget::OpponentBench(i),
+                |i: u8| PokemonTarget::OpponentHand(i),
+                PokemonTarget::OpponentDiscard,
+                |i: u8| PokemonTarget::OpponentDiscardModal(i),
+                |i: u8| PokemonTarget::OpponentPrize(i),
+                PokemonTarget::OpponentDeck,
             ),
         };
 
@@ -195,7 +195,7 @@ impl Widget for BoardHalf<'_> {
         let target_stroke = Stroke::new(stroke_width, TARGET_HIGHLIGHT);
         let invis_stroke = Stroke::new(stroke_width, Color32::TRANSPARENT);
         // If we have a highlight, we also have an action
-        let get_stroke = |target: Target| {
+        let get_stroke = |target: PokemonTarget| {
             let targeting = self.targeting.borrow();
             if targeting
                 .targets
@@ -216,7 +216,7 @@ impl Widget for BoardHalf<'_> {
             }
         };
 
-        let has_action = |target: Target| {
+        let has_action = |target: PokemonTarget| {
             let targeting = self.targeting.borrow();
             targeting
                 .targets
@@ -228,7 +228,7 @@ impl Widget for BoardHalf<'_> {
                     .is_some_and(|s| s.contains_key(&target))
         };
 
-        let get_action = |target: Target| {
+        let get_action = |target: PokemonTarget| {
             let mut targeting = self.targeting.borrow_mut();
             if let Some(action) = targeting.targets.as_mut().and_then(|t| t.remove(&target)) {
                 Some(action)
@@ -238,7 +238,7 @@ impl Widget for BoardHalf<'_> {
         };
 
         let ctx = ui.ctx().clone();
-        let apply_action = |target: Target| match get_action(target).unwrap() {
+        let apply_action = |target: PokemonTarget| match get_action(target).unwrap() {
             CardAction::Decide(action) => {
                 if self.decision_tx.send(action).is_ok() {
                     self.refresh_actions.set(true);
@@ -255,7 +255,7 @@ impl Widget for BoardHalf<'_> {
             }
         };
 
-        let show_pokemon = |pokemon: Option<&GPokemon>, target: Target, ui: &mut Ui| {
+        let show_pokemon = |pokemon: Option<&GPokemon>, target: PokemonTarget, ui: &mut Ui| {
             let mut card = widgets::Card::new()
                 .rotation(rotation)
                 .size(card_size)
