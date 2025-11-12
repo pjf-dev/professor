@@ -188,6 +188,8 @@ fn parse_pokemon(card: &Map<String, Value>) -> ParseResult<Pokemon> {
         retreat_cost,
         stage,
         attributes,
+        attacks: vec![], // TODO: Parse attacks
+        ability: None,   // TODO: Parse ability
     })
 }
 
@@ -208,7 +210,12 @@ fn parse_trainer(card: &Map<String, Value>) -> ParseResult<Trainer> {
         Some(attrs) => parse_trainer_attrs(attrs)?,
         None => Vec::new(),
     };
-    Ok(Trainer { r#type, attributes })
+    // TODO: Parse effects
+    Ok(Trainer {
+        r#type,
+        attributes,
+        effects: vec![],
+    })
 }
 
 fn parse_energy(card: &Map<String, Value>, name: &str) -> ParseResult<Energy> {
@@ -224,7 +231,9 @@ fn parse_energy(card: &Map<String, Value>, name: &str) -> ParseResult<Energy> {
                     .map(Energy::Basic)
                     .ok_or(ParseError::InvalidCardData("name", "EnergyType")),
             ),
-            "Special" => Some(Ok(Energy::Special(SpecialEnergy {}))),
+            "Special" => Some(Ok(Energy::Special(SpecialEnergy {
+                effects: vec![], // TODO: Parse effects
+            }))),
             _ => None,
         })
         .transpose()?

@@ -1,3 +1,4 @@
+use crate::{Attack, Effect};
 use bitflags::bitflags;
 
 #[derive(Debug, Eq, PartialEq, Hash, Clone)]
@@ -42,7 +43,9 @@ pub enum Energy {
 
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
-pub struct SpecialEnergy {}
+pub struct SpecialEnergy {
+    pub effects: Vec<Effect>,
+}
 
 #[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
@@ -89,6 +92,8 @@ pub struct Pokemon {
     pub retreat_cost: u8,             // All SV cards have colorless retreat cost
     pub stage: PokemonStage,
     pub attributes: Vec<PokemonAttribute>, // Optimize this later
+    pub attacks: Vec<Attack>,
+    pub ability: Option<Vec<Effect>>,
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
@@ -113,6 +118,7 @@ pub enum TrainerAttribute {
 pub struct Trainer {
     pub r#type: TrainerType,
     pub attributes: Vec<TrainerAttribute>,
+    pub effects: Vec<Effect>,
 }
 
 #[derive(Debug, Eq, PartialEq, Hash, Copy, Clone)]
