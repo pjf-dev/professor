@@ -1,8 +1,12 @@
 use professor_core::{
-    Card, CardDB, CardData, CardID, Energy, EnergyType, Pokemon, PokemonAttribute, PokemonStage,
-    SpecialEnergy, Trainer, TrainerAttribute, TrainerType,
+    Attack, Card, CardDB, CardData, CardID, Effect, EffectAction, EffectCondition, EffectCost,
+    EffectTarget, EffectTiming, Energy, EnergyType, PlayerTarget, Pokemon, PokemonAttribute,
+    PokemonStage, PokemonTarget, PokemonTargetSpec, SpecialEnergy, StatusFlags, Trainer,
+    TrainerAttribute, TrainerType,
 };
+use regex::Regex;
 use serde_json::{Map, Value};
+use std::cell::LazyCell;
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -11,6 +15,8 @@ pub enum ParseError {
     InvalidRawCards,
     #[error("Expected card to be an object")]
     InvalidCard,
+    #[error("Expected attack to be an object")]
+    InvalidAttack,
     #[error("Invalid data for key {0}, expected {1}")]
     InvalidCardData(&'static str, &'static str),
     #[error("Key {0} not found on card object")]
@@ -178,6 +184,7 @@ fn parse_pokemon(card: &Map<String, Value>) -> ParseResult<Pokemon> {
         Some(attrs) => parse_pokemon_attrs(attrs)?,
         None => Vec::new(),
     };
+    let attacks = get_arr(card, "attacks").and_then(parse_attacks)?;
 
     Ok(Pokemon {
         r#type,
@@ -188,9 +195,138 @@ fn parse_pokemon(card: &Map<String, Value>) -> ParseResult<Pokemon> {
         retreat_cost,
         stage,
         attributes,
-        attacks: vec![], // TODO: Parse attacks
-        ability: None,   // TODO: Parse ability
+        attacks,
+        ability: None, // TODO: Parse ability
     })
+}
+
+fn parse_attacks(raw_attacks: &Vec<Value>) -> ParseResult<Vec<Attack>> {
+    let mut attacks: Vec<Attack> = Vec::with_capacity(raw_attacks.len());
+
+    for raw_attack in raw_attacks {
+        let raw_attack = raw_attack.as_object().ok_or(ParseError::InvalidAttack)?;
+
+        let energy_requirement = get_arr(raw_attack, "cost")?
+            .iter()
+            .map(|energy_str| {
+                energy_str
+                    .as_str()
+                    .and_then(parse_energy_type)
+                    .ok_or(ParseError::InvalidCardData("cost", "EnergyType"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let text = get_str(raw_attack, "text")?;
+        if text.is_empty() {
+            // Simple attack
+            let damage = get_u16(raw_attack, "damage")?;
+
+            attacks.push(Attack {
+                energy_requirement,
+                base_damage: damage,
+                effects: vec![],
+            });
+        } else {
+            // Complex attack | TODO
+            let damage_str = get_str(raw_attack, "damage")?;
+            let base_damage: u16 = if let Some(plus_idx) = damage_str.find("+") {
+                damage_str[..plus_idx]
+                    .parse()
+                    .map_err(|_| ParseError::InvalidCardData("damage", "u16"))?
+            } else if damage_str.contains("×") {
+                0
+            } else {
+                get_u16(raw_attack, "damage")?
+            };
+            // Push attack
+            let attack = Attack {
+                energy_requirement,
+                base_damage,
+                effects: parse_effects(text),
+            };
+            attacks.push(attack)
+        }
+    }
+
+    Ok(attacks)
+}
+
+const DISCARD_DRAW_REGEX: LazyCell<Regex> =
+    LazyCell::new(|| Regex::new(r"^Discard your hand and draw ([0-9]) cards\.$").unwrap());
+const DRAW_REGEX: LazyCell<Regex> =
+    LazyCell::new(|| Regex::new(r"^Draw ([0-9]) cards\.$").unwrap());
+const SIMPLE_STATUS_REGEX: LazyCell<Regex> = LazyCell::new(|| {
+    Regex::new(r"^(This|Your opponent's Active) Pokémon is now (Asleep|Poisoned|Burned|Confused|Paralyzed)\.$").unwrap()
+});
+
+// TODO: More effects
+fn parse_effects(text: &str) -> Vec<Effect> {
+    let mut effects: Vec<Effect> = Vec::new();
+    if let Some(d_match) = DRAW_REGEX.captures(text).and_then(|cap| cap.get(1)) {
+        let draw_count: u8 = d_match.as_str().parse().unwrap();
+        let effect = Effect {
+            timing: EffectTiming::Immediate,
+            condition: EffectCondition::None,
+            cost: EffectCost::None,
+            target: EffectTarget::Player(PlayerTarget::PlayerSelf),
+            body: vec![EffectAction::Draw(draw_count)],
+        };
+        effects.push(effect);
+    } else if let Some(dd_match) = DISCARD_DRAW_REGEX.captures(text).and_then(|cap| cap.get(1)) {
+        let draw_count: u8 = dd_match.as_str().parse().unwrap();
+        let effect = Effect {
+            timing: EffectTiming::Immediate,
+            condition: EffectCondition::None,
+            cost: EffectCost::None,
+            target: EffectTarget::Player(PlayerTarget::PlayerSelf),
+            body: vec![EffectAction::DiscardHand, EffectAction::Draw(draw_count)],
+        };
+        effects.push(effect);
+    } else if let Some(ss_cap) = SIMPLE_STATUS_REGEX.captures(text)
+        && let Some(target_str) = ss_cap.get(1).map(|m| m.as_str())
+        && let Some(status) = ss_cap.get(2).map(|m| m.as_str()).and_then(parse_status)
+    {
+        let target =
+            EffectTarget::Pokemon(PokemonTarget::Single(if target_str.starts_with("This") {
+                PokemonTargetSpec::PlayerActive
+            } else {
+                PokemonTargetSpec::OpponentActive
+            }));
+        let effect = Effect {
+            timing: EffectTiming::Immediate,
+            condition: EffectCondition::None,
+            cost: EffectCost::None,
+            target,
+            body: vec![EffectAction::ApplyConditions(status)],
+        };
+        effects.push(effect);
+    } else if text == "This Pokémon recovers from all Special Conditions." {
+        let effect = Effect {
+            timing: EffectTiming::Immediate,
+            condition: EffectCondition::None,
+            cost: EffectCost::None,
+            target: EffectTarget::Pokemon(PokemonTarget::Single(PokemonTargetSpec::PlayerActive)),
+            body: vec![EffectAction::RecoverConditions],
+        };
+        effects.push(effect);
+    }
+    effects
+}
+
+fn parse_status(status_str: &str) -> Option<StatusFlags> {
+    let status = match status_str.to_lowercase().as_str() {
+        "asleep" => StatusFlags::Asleep,
+        "poisoned" => StatusFlags::Poisoned,
+        "burned" => StatusFlags::Burned,
+        "confused" => StatusFlags::Confused,
+        "paralyzed" => StatusFlags::Paralyzed,
+        _ => StatusFlags::None,
+    };
+    if status != StatusFlags::None {
+        Some(status)
+    } else {
+        None
+    }
 }
 
 fn parse_trainer(card: &Map<String, Value>) -> ParseResult<Trainer> {
@@ -210,11 +346,15 @@ fn parse_trainer(card: &Map<String, Value>) -> ParseResult<Trainer> {
         Some(attrs) => parse_trainer_attrs(attrs)?,
         None => Vec::new(),
     };
-    // TODO: Parse effects
+    let effect_str = get_arr(card, "rules")?
+        .get(0)
+        .and_then(|v| v.as_str())
+        .ok_or(ParseError::InvalidCardData("rules", "string"))?;
+    let effects = parse_effects(effect_str);
     Ok(Trainer {
         r#type,
         attributes,
-        effects: vec![],
+        effects,
     })
 }
 
