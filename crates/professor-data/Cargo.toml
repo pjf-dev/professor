@@ -15,6 +15,7 @@ serde_json = { workspace = true }
 clap = { version = "4.5.47", features = ["derive"], optional = true }
 wild = "2.2.1"
 bitcode = { workspace = true, optional = true }
+regex = "1.12.2"
 
 [features]
 bin = ["dep:clap", "professor-core/bitcode", "dep:bitcode"]

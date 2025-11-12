@@ -1,15 +1,15 @@
 // Structs for game effects like attacks, abilities, and trainers
 
-use crate::EnergyType;
+use crate::{EnergyType, StatusFlags};
 
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct Effect {
-    timing: EffectTiming,
-    condition: EffectCondition,
-    cost: EffectCost,
-    target: EffectTarget,
-    body: Vec<EffectAction>,
+    pub timing: EffectTiming,
+    pub condition: EffectCondition,
+    pub cost: EffectCost,
+    pub target: EffectTarget,
+    pub body: Vec<EffectAction>,
 }
 
 /// Represents when the effect should be examined for execution
@@ -70,6 +70,7 @@ pub enum PokemonTargetSpec {
 pub enum EffectAction {
     Draw(u8),
     RecoverConditions,
+    ApplyConditions(StatusFlags),
     Damage(u16),
     DiscardHand,
 }
@@ -77,6 +78,7 @@ pub enum EffectAction {
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct Attack {
-    energy_requirement: Vec<EnergyType>,
-    effects: Vec<Effect>,
+    pub energy_requirement: Vec<EnergyType>,
+    pub base_damage: u16, // Can be 0
+    pub effects: Vec<Effect>,
 }
