@@ -1,6 +1,6 @@
 // Structs for game effects like attacks, abilities, and trainers
 
-use crate::{EnergyType, StatusFlags};
+use crate::{EnergyType, PokemonAttribute, PokemonStage, StatusFlags, TrainerType};
 
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
@@ -23,7 +23,8 @@ pub enum EffectTiming {
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum EffectCondition {
-    None, // No condition, always execute
+    None,                                 // No condition, always execute
+    DiscardFromHand(u8, Vec<CardTarget>), // quantity, valid card targets
 }
 
 /// Represents the cost required to enact the effect
@@ -73,6 +74,38 @@ pub enum EffectAction {
     ApplyConditions(StatusFlags),
     Damage(u16),
     DiscardHand,
+    SearchDeck(Vec<CardTarget>, SearchPlacement, u8), // valid cards, card placement, quantity
+    ShuffleDeck,
+}
+
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+pub enum CardTarget {
+    Pokemon(PokemonCardTarget),
+    Energy(EnergyCardTarget),
+    Trainer(Option<TrainerType>),
+    Any,
+}
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+pub enum PokemonCardTarget {
+    Stage(PokemonStage),
+    Attribute(PokemonAttribute),
+    Any,
+}
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+pub enum EnergyCardTarget {
+    Basic(Option<EnergyType>),
+    Special,
+    Any,
+}
+/// Where the card goes after searching
+#[derive(Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+pub enum SearchPlacement {
+    Pokemon(PokemonTargetSpec),
+    Hand,
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]

@@ -1,8 +1,8 @@
 use professor_core::{
-    Attack, Card, CardDB, CardData, CardID, Effect, EffectAction, EffectCondition, EffectCost,
-    EffectTarget, EffectTiming, Energy, EnergyType, PlayerTarget, Pokemon, PokemonAttribute,
-    PokemonStage, PokemonTarget, PokemonTargetSpec, SpecialEnergy, StatusFlags, Trainer,
-    TrainerAttribute, TrainerType,
+    Attack, Card, CardDB, CardData, CardID, CardTarget, Effect, EffectAction, EffectCondition,
+    EffectCost, EffectTarget, EffectTiming, Energy, EnergyCardTarget, EnergyType, PlayerTarget,
+    Pokemon, PokemonAttribute, PokemonCardTarget, PokemonStage, PokemonTarget, PokemonTargetSpec,
+    SearchPlacement, SpecialEnergy, StatusFlags, Trainer, TrainerAttribute, TrainerType,
 };
 use regex::Regex;
 use serde_json::{Map, Value};
@@ -233,7 +233,7 @@ fn parse_attacks(raw_attacks: &Vec<Value>) -> ParseResult<Vec<Attack>> {
                 damage_str[..plus_idx]
                     .parse()
                     .map_err(|_| ParseError::InvalidCardData("damage", "u16"))?
-            } else if damage_str.contains("×") {
+            } else if damage_str.contains("×") || damage_str.is_empty() {
                 0
             } else {
                 get_u16(raw_attack, "damage")?
@@ -252,9 +252,9 @@ fn parse_attacks(raw_attacks: &Vec<Value>) -> ParseResult<Vec<Attack>> {
 }
 
 const DISCARD_DRAW_REGEX: LazyCell<Regex> =
-    LazyCell::new(|| Regex::new(r"^Discard your hand and draw ([0-9]) cards\.$").unwrap());
+    LazyCell::new(|| Regex::new(r"^Discard your hand and draw ([1-9]) cards\.$").unwrap());
 const DRAW_REGEX: LazyCell<Regex> =
-    LazyCell::new(|| Regex::new(r"^Draw ([0-9]) cards\.$").unwrap());
+    LazyCell::new(|| Regex::new(r"^Draw ([1-9]) cards\.$").unwrap());
 const SIMPLE_STATUS_REGEX: LazyCell<Regex> = LazyCell::new(|| {
     Regex::new(r"^(This|Your opponent's Active) Pokémon is now (Asleep|Poisoned|Burned|Confused|Paralyzed)\.$").unwrap()
 });
@@ -307,6 +307,83 @@ fn parse_effects(text: &str) -> Vec<Effect> {
             cost: EffectCost::None,
             target: EffectTarget::Pokemon(PokemonTarget::Single(PokemonTargetSpec::PlayerActive)),
             body: vec![EffectAction::RecoverConditions],
+        };
+        effects.push(effect);
+    } else if text
+        == "Search your deck for a Basic Energy card, reveal it, and put it into your hand. Then, shuffle your deck."
+    {
+        let effect = Effect {
+            timing: EffectTiming::Immediate,
+            condition: EffectCondition::None,
+            cost: EffectCost::None,
+            target: EffectTarget::Player(PlayerTarget::PlayerSelf),
+            body: vec![
+                EffectAction::SearchDeck(
+                    vec![CardTarget::Energy(EnergyCardTarget::Basic(None))],
+                    SearchPlacement::Hand,
+                    1,
+                ),
+                EffectAction::ShuffleDeck,
+            ],
+        };
+        effects.push(effect);
+    } else if text
+        == "Search your deck for up to 2 Evolution Pokémon, reveal them, and put them in your hand. Then, shuffle your deck."
+    {
+        let effect = Effect {
+            timing: EffectTiming::Immediate,
+            condition: EffectCondition::None,
+            cost: EffectCost::None,
+            target: EffectTarget::Player(PlayerTarget::PlayerSelf),
+            body: vec![
+                EffectAction::SearchDeck(
+                    vec![
+                        CardTarget::Pokemon(PokemonCardTarget::Stage(PokemonStage::Stage1)),
+                        CardTarget::Pokemon(PokemonCardTarget::Stage(PokemonStage::Stage2)),
+                    ],
+                    SearchPlacement::Hand,
+                    2,
+                ),
+                EffectAction::ShuffleDeck,
+            ],
+        };
+        effects.push(effect);
+    } else if text
+        == "Search your deck for a Basic Pokémon and put it onto your Bench. Then, shuffle your deck."
+    {
+        let effect = Effect {
+            timing: EffectTiming::Immediate,
+            condition: EffectCondition::None,
+            cost: EffectCost::None,
+            target: EffectTarget::Player(PlayerTarget::PlayerSelf),
+            body: vec![
+                EffectAction::SearchDeck(
+                    vec![CardTarget::Pokemon(PokemonCardTarget::Stage(
+                        PokemonStage::Basic,
+                    ))],
+                    SearchPlacement::Pokemon(PokemonTargetSpec::PlayerBench),
+                    1,
+                ),
+                EffectAction::ShuffleDeck,
+            ],
+        };
+        effects.push(effect);
+    } else if text
+        == "You can use this card only if you discard 2 other cards from your hand. Search your deck for a Pokémon, reveal it, and put it into your hand. Then, shuffle your deck."
+    {
+        let effect = Effect {
+            timing: EffectTiming::Immediate,
+            condition: EffectCondition::DiscardFromHand(2, vec![CardTarget::Any]),
+            cost: EffectCost::None,
+            target: EffectTarget::Player(PlayerTarget::PlayerSelf),
+            body: vec![
+                EffectAction::SearchDeck(
+                    vec![CardTarget::Pokemon(PokemonCardTarget::Any)],
+                    SearchPlacement::Pokemon(PokemonTargetSpec::PlayerBench),
+                    1,
+                ),
+                EffectAction::ShuffleDeck,
+            ],
         };
         effects.push(effect);
     }
