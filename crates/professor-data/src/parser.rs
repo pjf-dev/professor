@@ -1,8 +1,9 @@
 use professor_core::{
     Attack, Card, CardDB, CardData, CardID, CardTarget, Effect, EffectAction, EffectCondition,
     EffectCost, EffectTarget, EffectTiming, Energy, EnergyCardTarget, EnergyType, PlayerTarget,
-    Pokemon, PokemonAttribute, PokemonCardTarget, PokemonStage, PokemonTarget, PokemonTargetSpec,
-    SearchPlacement, SpecialEnergy, StatusFlags, Trainer, TrainerAttribute, TrainerType,
+    Pokemon, PokemonAttribute, PokemonCardTarget, PokemonEffectTarget, PokemonStage,
+    PokemonTargetSpec, SearchPlacement, SpecialEnergy, StatusFlags, Trainer, TrainerAttribute,
+    TrainerType,
 };
 use regex::Regex;
 use serde_json::{Map, Value};
@@ -286,12 +287,13 @@ fn parse_effects(text: &str) -> Vec<Effect> {
         && let Some(target_str) = ss_cap.get(1).map(|m| m.as_str())
         && let Some(status) = ss_cap.get(2).map(|m| m.as_str()).and_then(parse_status)
     {
-        let target =
-            EffectTarget::Pokemon(PokemonTarget::Single(if target_str.starts_with("This") {
+        let target = EffectTarget::Pokemon(PokemonEffectTarget::Single(
+            if target_str.starts_with("This") {
                 PokemonTargetSpec::PlayerActive
             } else {
                 PokemonTargetSpec::OpponentActive
-            }));
+            },
+        ));
         let effect = Effect {
             timing: EffectTiming::Immediate,
             condition: EffectCondition::None,
@@ -305,7 +307,9 @@ fn parse_effects(text: &str) -> Vec<Effect> {
             timing: EffectTiming::Immediate,
             condition: EffectCondition::None,
             cost: EffectCost::None,
-            target: EffectTarget::Pokemon(PokemonTarget::Single(PokemonTargetSpec::PlayerActive)),
+            target: EffectTarget::Pokemon(PokemonEffectTarget::Single(
+                PokemonTargetSpec::PlayerActive,
+            )),
             body: vec![EffectAction::RecoverConditions],
         };
         effects.push(effect);
