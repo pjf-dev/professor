@@ -39,7 +39,7 @@ pub enum EffectCost {
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum EffectTarget {
     Player(PlayerTarget),
-    Pokemon(PokemonTarget),
+    Pokemon(PokemonEffectTarget),
 }
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
@@ -52,7 +52,7 @@ pub enum PlayerTarget {
 }
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
-pub enum PokemonTarget {
+pub enum PokemonEffectTarget {
     Single(PokemonTargetSpec),
     Any(Vec<PokemonTargetSpec>),      // single choice with many
     Many(u8, Vec<PokemonTargetSpec>), // quantity, target spec

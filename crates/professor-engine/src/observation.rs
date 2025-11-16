@@ -76,8 +76,9 @@ impl ObservedGameState {
 fn apply_card_vec_diff(diff: CardVecDiff, card_vec: &mut Vec<SharedCard>) {
     match diff {
         CardVecDiff::Added(cards) => card_vec.extend(cards),
-        CardVecDiff::Removed(card_idxes) => {
-            for idx in card_idxes {
+        CardVecDiff::Removed(mut card_idxes) => {
+            card_idxes.sort_unstable();
+            for idx in card_idxes.into_iter().rev() {
                 // not the best performance, possibly optimize later
                 card_vec.remove(idx);
             }

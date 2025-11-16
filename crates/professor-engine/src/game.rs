@@ -4,7 +4,9 @@ use crate::game_state::{GPokemon, GameState, PlayerState};
 use crate::step_result::{ActiveDiff, BenchDiff, CardVecDiff, Diff, PokemonDiff, StepResult};
 use crate::{GCard, GEnergy, GTrainer};
 use professor_core::{
-    Card, CardData, PlayerID, PokemonStage, SharedCard, StatusFlags, TrainerType,
+    Card, CardData, EffectAction, EffectCondition, EffectTarget, EffectTiming, PlayerID,
+    PlayerTarget, PokemonEffectTarget, PokemonStage, PokemonTargetSpec, SharedCard, StatusFlags,
+    TrainerType,
 };
 use rand::Rng;
 use std::collections::HashMap;
@@ -57,7 +59,7 @@ impl Game {
                 let opp = pid ^ 1;
                 self.choices = self.get_choices(); // Save for later checking
                 let action = agents[pid].decide(&self.choices);
-                let result = self.step(action);
+                let result = self.step(action, &mut agents, &mut rng);
                 match result {
                     StepResult::PlayerMulligan(_) | StepResult::OpponentMulligan(_) => {} // Should never be reported by game::step
                     StepResult::Update(diff) => {
@@ -304,7 +306,12 @@ impl Game {
         true
     }
 
-    fn step(&mut self, action: Action) -> StepResult {
+    fn step(
+        &mut self,
+        action: Action,
+        agents: &mut [&mut dyn PlayerAgent; 2],
+        rng: &mut impl Rng,
+    ) -> StepResult {
         // Validate action is in current choices
         if !is_valid_action(&self.choices, &action) {
             return StepResult::Rejected;
@@ -520,19 +527,206 @@ impl Game {
                     let CardData::Trainer(trainer) = &card.data else {
                         unreachable!()
                     };
-                    diffs.push(Diff::PlayerHand(CardVecDiff::Removed(vec![hand_index])));
-                    let player = &mut self.state.player_state[pid];
+                    // early update of removal
+                    let rm_diff = Diff::PlayerHand(CardVecDiff::Removed(vec![hand_index]));
+                    agents[pid ^ 1].update(StepResult::Update(vec![rm_diff.sanitize()]));
+                    agents[pid].update(StepResult::Update(vec![rm_diff]));
+                    // let player = &mut self.state.player_state[pid];
+                    let (player, opponent) = {
+                        let states = self.state.player_state.split_first_mut().unwrap();
+                        match self.state.turn {
+                            PlayerID::P1 => (states.0, &mut states.1[0]),
+                            PlayerID::P2 => (&mut states.1[0], states.0),
+                        }
+                    };
                     match trainer.r#type {
-                        professor_core::TrainerType::Supporter => {
-                            if player.played_supporter {
-                                return StepResult::Rejected;
+                        professor_core::TrainerType::Supporter
+                        | professor_core::TrainerType::Item => {
+                            if trainer.r#type == professor_core::TrainerType::Supporter {
+                                if player.played_supporter {
+                                    return StepResult::Rejected;
+                                } else {
+                                    player.played_supporter = true;
+                                }
                             }
+                            // TODO: Execute effect
+                            for effect in &trainer.effects {
+                                if effect.timing == EffectTiming::Immediate {
+                                    match &effect.condition {
+                                        EffectCondition::DiscardFromHand(
+                                            quantity,
+                                            valid_targets,
+                                        ) => {
+                                            // TODO: Fulfill condition
+                                        }
+                                        EffectCondition::None => {}
+                                    }
+                                    // Execute actions on target
+                                    for action in &effect.body {
+                                        match action {
+                                            EffectAction::Draw(n) => {
+                                                match &effect.target {
+                                                    EffectTarget::Player(target_player) => {
+                                                        let (p_draw, o_draw) = match target_player {
+                                                            PlayerTarget::PlayerSelf => {
+                                                                (true, false)
+                                                            }
+                                                            PlayerTarget::Opponent => (false, true),
+                                                            PlayerTarget::Both => (true, true),
+                                                        };
+                                                        if p_draw {
+                                                            diffs.push(player.draw(*n));
+                                                        }
+                                                        if o_draw {
+                                                            let opp_diff = opponent.draw(*n);
+                                                            diffs.push(opp_diff.sanitize());
+                                                            // Update opponent with real cards
+                                                            agents[pid ^ 1].update(
+                                                                StepResult::Update(vec![opp_diff]),
+                                                            );
+                                                        }
+                                                    }
+                                                    _ => return StepResult::Rejected,
+                                                }
+                                            }
+                                            EffectAction::RecoverConditions
+                                            | EffectAction::ApplyConditions(_) => {
+                                                let status =
+                                                    if let EffectAction::ApplyConditions(status) =
+                                                        action
+                                                    {
+                                                        *status
+                                                    } else {
+                                                        StatusFlags::None
+                                                    };
+                                                match &effect.target {
+                                                    EffectTarget::Player(_) => {
+                                                        return StepResult::Rejected;
+                                                    }
+                                                    EffectTarget::Pokemon(pokemon_target) => {
+                                                        match pokemon_target {
+                                                            PokemonEffectTarget::Single(
+                                                                target_poke,
+                                                            ) => {
+                                                                let mut target = &mut None;
+                                                                match target_poke {
+                                                                    PokemonTargetSpec::PokemonSelf => return StepResult::Rejected,
+                                                                    PokemonTargetSpec::PlayerActive => target = &mut player.active_pokemon,
+                                                                    PokemonTargetSpec::OpponentActive => target = &mut opponent.active_pokemon,
+                                                                    PokemonTargetSpec::PlayerBench | PokemonTargetSpec::OpponentBench => {
+                                                                        // TODO: Choose target
+                                                                    }
+                                                                }
+                                                                if let Some(target) = target {
+                                                                    target.status_flags = status;
+                                                                } else {
+                                                                    return StepResult::Rejected;
+                                                                }
+                                                            }
+                                                            _ => {
+                                                                let (n, valid_targets) = match pokemon_target {
+                                                                    PokemonEffectTarget::Single(_) => unreachable!(),
+                                                                    PokemonEffectTarget::Any(valid_targets) => (1, valid_targets),
+                                                                    PokemonEffectTarget::Many(n, valid_targets) => (*n, valid_targets),
+                                                                };
+                                                                // Todo: Choose targets
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            EffectAction::Damage(_) => {
+                                                // TODO
+                                            }
+                                            EffectAction::DiscardHand => {
+                                                match &effect.target {
+                                                    EffectTarget::Player(target_player) => {
+                                                        let (discard_player, discard_opp) =
+                                                            match target_player {
+                                                                PlayerTarget::PlayerSelf => {
+                                                                    (true, false)
+                                                                }
+                                                                PlayerTarget::Opponent => {
+                                                                    (false, true)
+                                                                }
+                                                                PlayerTarget::Both => (true, true),
+                                                            };
+                                                        if discard_player {
+                                                            let card_range = 0..player.hand.len();
+                                                            let cards: Vec<SharedCard> = player
+                                                                .hand
+                                                                .drain(card_range.clone())
+                                                                .collect();
+                                                            diffs.push(Diff::PlayerHand(
+                                                                CardVecDiff::Removed(
+                                                                    card_range.collect(),
+                                                                ),
+                                                            ));
+                                                            player.discard.extend(cards.clone());
+                                                            diffs.push(Diff::PlayerDiscard(
+                                                                CardVecDiff::Added(cards),
+                                                            ))
+                                                        }
+                                                        if discard_opp {
+                                                            let card_range = 0..opponent.hand.len();
+                                                            let cards: Vec<SharedCard> = opponent
+                                                                .hand
+                                                                .drain(card_range.clone())
+                                                                .collect();
+                                                            opponent.discard.extend(cards.clone());
+                                                            let rm_diff = Diff::PlayerHand(
+                                                                CardVecDiff::Removed(
+                                                                    card_range.collect(),
+                                                                ),
+                                                            );
+                                                            let discard_diff = Diff::PlayerDiscard(
+                                                                CardVecDiff::Added(cards),
+                                                            );
+                                                            diffs.push(rm_diff.sanitize());
+                                                            diffs.push(discard_diff.sanitize());
+                                                            // Update opponent with new real card status
+                                                            agents[pid ^ 1].update(
+                                                                StepResult::Update(vec![
+                                                                    rm_diff,
+                                                                    discard_diff,
+                                                                ]),
+                                                            );
+                                                        }
+                                                    }
+                                                    EffectTarget::Pokemon(_) => {
+                                                        return StepResult::Rejected;
+                                                    }
+                                                }
+                                            }
+                                            EffectAction::SearchDeck(_, _, _) => {
+                                                // TODO
+                                            }
+                                            EffectAction::ShuffleDeck => match &effect.target {
+                                                EffectTarget::Player(target_player) => {
+                                                    let (p_shuffle, o_shuffle) = match target_player
+                                                    {
+                                                        PlayerTarget::PlayerSelf => (true, false),
+                                                        PlayerTarget::Opponent => (false, true),
+                                                        PlayerTarget::Both => (true, true),
+                                                    };
+                                                    if p_shuffle {
+                                                        player.shuffle(rng);
+                                                    }
+                                                    if o_shuffle {
+                                                        opponent.shuffle(rng);
+                                                    }
+                                                }
+                                                EffectTarget::Pokemon(_) => {
+                                                    return StepResult::Rejected;
+                                                }
+                                            },
+                                        }
+                                    }
+                                }
+                            }
+
                             player.discard.push(card.clone());
                             diffs.push(Diff::PlayerDiscard(CardVecDiff::Added(vec![card])));
-
-                            // TODO: Execute supporter effect
-
-                            player.played_supporter = true;
                         }
                         professor_core::TrainerType::Stadium => {
                             if player.played_stadium {
@@ -560,11 +754,6 @@ impl Game {
                             }
                             diffs.push(Diff::Stadium(Some(card)));
                             // TODO: Execute initial stadium effect if needed
-                        }
-                        TrainerType::Item => {
-                            player.discard.push(card.clone());
-                            diffs.push(Diff::PlayerDiscard(CardVecDiff::Added(vec![card])));
-                            // TODO: Execute item effect
                         }
                         TrainerType::Tool => unreachable!(),
                     }
