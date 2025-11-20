@@ -2,7 +2,7 @@
 
 use crate::{EnergyType, PokemonAttribute, PokemonStage, StatusFlags, TrainerType};
 
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct Effect {
     pub timing: EffectTiming,
@@ -13,14 +13,14 @@ pub struct Effect {
 }
 
 /// Represents when the effect should be examined for execution
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum EffectTiming {
     Immediate, // Immediately execute the effect
 }
 
 /// Represents the condition that must be satisfied for the effect to take place
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum EffectCondition {
     None,                                 // No condition, always execute
@@ -28,20 +28,20 @@ pub enum EffectCondition {
 }
 
 /// Represents the cost required to enact the effect
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum EffectCost {
     None, // No cost
 }
 
 /// Specifies the target of an effect
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum EffectTarget {
     Player(PlayerTarget),
     Pokemon(PokemonEffectTarget),
 }
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum PlayerTarget {
     PlayerSelf,
@@ -50,14 +50,14 @@ pub enum PlayerTarget {
     /// opponent to PlayerSelf
     Both,
 }
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum PokemonEffectTarget {
     Single(PokemonTargetSpec),
     Any(Vec<PokemonTargetSpec>),      // single choice with many
     Many(u8, Vec<PokemonTargetSpec>), // quantity, target spec
 }
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum PokemonTargetSpec {
     PokemonSelf, // The card that caused the action
@@ -66,7 +66,7 @@ pub enum PokemonTargetSpec {
     PlayerBench, // any bench
     OpponentBench,
 }
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum EffectAction {
     Draw(u8),
@@ -78,7 +78,7 @@ pub enum EffectAction {
     ShuffleDeck,
 }
 
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum CardTarget {
     Pokemon(PokemonCardTarget),
@@ -86,14 +86,14 @@ pub enum CardTarget {
     Trainer(Option<TrainerType>),
     Any,
 }
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum PokemonCardTarget {
     Stage(PokemonStage),
     Attribute(PokemonAttribute),
     Any,
 }
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum EnergyCardTarget {
     Basic(Option<EnergyType>),
@@ -101,14 +101,14 @@ pub enum EnergyCardTarget {
     Any,
 }
 /// Where the card goes after searching
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum SearchPlacement {
     Pokemon(PokemonTargetSpec),
     Hand,
 }
 
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub struct Attack {
     pub energy_requirement: Vec<EnergyType>,

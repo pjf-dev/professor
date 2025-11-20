@@ -428,7 +428,7 @@ fn parse_trainer(card: &Map<String, Value>) -> ParseResult<Trainer> {
         None => Vec::new(),
     };
     let effect_str = get_arr(card, "rules")?
-        .get(0)
+        .first()
         .and_then(|v| v.as_str())
         .ok_or(ParseError::InvalidCardData("rules", "string"))?;
     let effects = parse_effects(effect_str);
