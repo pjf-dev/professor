@@ -46,6 +46,7 @@ pub enum Action {
     // Battle actions
     Attack {
         attack_index: u8,
+        target_pokemon: PokemonTarget,
     },
     Retreat {
         energy_indices: Vec<u8>,
@@ -63,7 +64,7 @@ pub enum Action {
 pub enum ChoiceSpec {
     // Card drawing and setup
     Draw(u8, u8), // (min, max)
-    Prize(u8),
+    Prize(u8),    // count, available prize idxes
 
     // Pokemon choices
     PlayStarterPokemon {

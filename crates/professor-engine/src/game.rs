@@ -5,11 +5,11 @@ use crate::step_result::{ActiveDiff, BenchDiff, CardVecDiff, Diff, PokemonDiff, 
 use crate::{GCard, GEnergy, GTrainer};
 use professor_core::{
     Card, CardData, EffectAction, EffectCondition, EffectTarget, EffectTiming, PlayerID,
-    PlayerTarget, PokemonEffectTarget, PokemonStage, PokemonTargetSpec, SharedCard, StatusFlags,
-    TrainerType,
+    PlayerTarget, PokemonAttribute, PokemonEffectTarget, PokemonStage, PokemonTargetSpec,
+    SharedCard, StatusFlags, TrainerType,
 };
 use rand::Rng;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 // #[cfg(not(feature = "multi-thread"))]
 // type CardDB = std::rc::Rc<professor_core::CardDB>;
@@ -19,6 +19,7 @@ use std::collections::HashMap;
 pub struct Game {
     state: GameState,
     choices: Vec<ChoiceSpec>,
+    choice_queue: VecDeque<Vec<ChoiceSpec>>,
 }
 
 impl Game {
@@ -30,6 +31,7 @@ impl Game {
         Self {
             state: GameState::new(p1_state, p2_state),
             choices: Vec::new(),
+            choice_queue: VecDeque::new(),
         }
     }
 
@@ -57,7 +59,12 @@ impl Game {
                 let turn = self.state.turn;
                 let pid = turn as usize;
                 let opp = pid ^ 1;
-                self.choices = self.get_choices(); // Save for later checking
+                // Save for later checking
+                self.choices = if let Some(choices) = self.choice_queue.pop_front() {
+                    choices
+                } else {
+                    self.get_choices()
+                };
                 let action = agents[pid].decide(&self.choices);
                 let result = self.step(action, &mut agents, &mut rng);
                 match result {
@@ -554,8 +561,8 @@ impl Game {
                                 if effect.timing == EffectTiming::Immediate {
                                     match &effect.condition {
                                         EffectCondition::DiscardFromHand(
-                                            quantity,
-                                            valid_targets,
+                                            _quantity,
+                                            _valid_targets,
                                         ) => {
                                             // TODO: Fulfill condition
                                         }
@@ -624,7 +631,7 @@ impl Game {
                                                                 }
                                                             }
                                                             _ => {
-                                                                let (n, valid_targets) = match pokemon_target {
+                                                                let (_n, _valid_targets) = match pokemon_target {
                                                                     PokemonEffectTarget::Single(_) => unreachable!(),
                                                                     PokemonEffectTarget::Any(valid_targets) => (1, valid_targets),
                                                                     PokemonEffectTarget::Many(n, valid_targets) => (*n, valid_targets),
@@ -870,17 +877,149 @@ impl Game {
                 // Note: Agent must choose which bench Pokemon becomes active in next step
             }
 
-            Action::Attack { attack_index: _ } => {
-                let player = &self.state.player_state[pid];
-
-                // Validate active Pokemon exists
-                if player.active_pokemon.is_none() {
+            Action::Attack {
+                attack_index,
+                target_pokemon,
+            } => {
+                let (player, opponent) = {
+                    let states = self.state.player_state.split_first_mut().unwrap();
+                    match self.state.turn {
+                        PlayerID::P1 => (states.0, &mut states.1[0]),
+                        PlayerID::P2 => (&mut states.1[0], states.0),
+                    }
+                };
+                if let Some(active) = player.active_pokemon.as_mut()
+                    && (attack_index as usize) < active.base_typed().attacks.len()
+                {
+                    let (attack, target_ref) = match target_pokemon {
+                        PokemonTarget::PlayerActive => (
+                            &active.base_typed().attacks[attack_index as usize].clone(),
+                            Some(&mut player.active_pokemon),
+                        ),
+                        _ => {
+                            let target_ref = match target_pokemon {
+                                PokemonTarget::OpponentActive => Some(&mut opponent.active_pokemon),
+                                PokemonTarget::PlayerBench(i) => player.bench.get_mut(i as usize),
+                                PokemonTarget::OpponentBench(i) => {
+                                    opponent.bench.get_mut(i as usize)
+                                }
+                                _ => None,
+                            };
+                            (
+                                &active.base_typed().attacks[attack_index as usize],
+                                target_ref,
+                            )
+                        }
+                    };
+                    if let Some(target_ref) = target_ref
+                        && let Some(target) = target_ref
+                    {
+                        let dmg = if target.current_hp <= attack.base_damage {
+                            target.current_hp
+                        } else {
+                            attack.base_damage
+                        };
+                        target.current_hp -= dmg;
+                        let mut player_diffs = Vec::new();
+                        let mut opp_diffs = Vec::new();
+                        match target_pokemon {
+                            PokemonTarget::PlayerActive => {
+                                let active_dmg = Diff::PlayerActive(ActiveDiff::Changed(vec![
+                                    PokemonDiff::Health(-(dmg as i16)),
+                                ]));
+                                opp_diffs.push(active_dmg.sanitize());
+                                player_diffs.push(active_dmg);
+                            }
+                            PokemonTarget::OpponentActive => {
+                                let active_dmg = Diff::PlayerActive(ActiveDiff::Changed(vec![
+                                    PokemonDiff::Health(-(dmg as i16)),
+                                ]));
+                                player_diffs.push(active_dmg.sanitize());
+                                opp_diffs.push(active_dmg);
+                            }
+                            PokemonTarget::PlayerBench(idx) => {
+                                let bench_dmg = Diff::PlayerBench(BenchDiff::Changed(
+                                    idx as usize,
+                                    vec![PokemonDiff::Health(-(dmg as i16))],
+                                ));
+                                opp_diffs.push(bench_dmg.sanitize());
+                                player_diffs.push(bench_dmg);
+                            }
+                            PokemonTarget::OpponentBench(idx) => {
+                                let bench_dmg = Diff::PlayerBench(BenchDiff::Changed(
+                                    idx as usize,
+                                    vec![PokemonDiff::Health(-(dmg as i16))],
+                                ));
+                                player_diffs.push(bench_dmg.sanitize());
+                                opp_diffs.push(bench_dmg);
+                            }
+                            _ => unreachable!(),
+                        }
+                        if target.current_hp == 0 {
+                            // Knockout
+                            let prize_count: usize = if target
+                                .base_typed()
+                                .attributes
+                                .contains(&PokemonAttribute::ex)
+                            {
+                                2
+                            } else {
+                                1
+                            };
+                            let target = target_ref.take().unwrap().into_base();
+                            opponent.discard.push(target.clone());
+                            let discard_diff =
+                                Diff::PlayerDiscard(CardVecDiff::Added(vec![target]));
+                            match target_pokemon {
+                                PokemonTarget::PlayerActive => {
+                                    let active_ko = Diff::PlayerActive(ActiveDiff::Knockout);
+                                    opp_diffs.push(active_ko.sanitize());
+                                    player_diffs.push(active_ko);
+                                    opp_diffs.push(discard_diff.sanitize());
+                                    player_diffs.push(discard_diff);
+                                }
+                                PokemonTarget::OpponentActive => {
+                                    let active_ko = Diff::PlayerActive(ActiveDiff::Knockout);
+                                    player_diffs.push(active_ko.sanitize());
+                                    opp_diffs.push(active_ko);
+                                    player_diffs.push(discard_diff.sanitize());
+                                    opp_diffs.push(discard_diff);
+                                }
+                                PokemonTarget::PlayerBench(idx) => {
+                                    let bench_ko =
+                                        Diff::PlayerBench(BenchDiff::Knockout(idx as usize));
+                                    opp_diffs.push(bench_ko.sanitize());
+                                    player_diffs.push(bench_ko);
+                                    opp_diffs.push(discard_diff.sanitize());
+                                    player_diffs.push(discard_diff);
+                                }
+                                PokemonTarget::OpponentBench(idx) => {
+                                    let bench_ko =
+                                        Diff::PlayerBench(BenchDiff::Knockout(idx as usize));
+                                    player_diffs.push(bench_ko.sanitize());
+                                    opp_diffs.push(bench_ko);
+                                    player_diffs.push(discard_diff.sanitize());
+                                    opp_diffs.push(discard_diff);
+                                }
+                                _ => unreachable!(),
+                            };
+                            // update agents
+                            agents[pid].update(StepResult::Success(player_diffs));
+                            agents[pid ^ 1].update(StepResult::Update(opp_diffs));
+                            if let Some(res) = self.select_prize(agents, pid, prize_count) {
+                                return res;
+                            }
+                        } else {
+                            agents[pid].update(StepResult::Success(player_diffs));
+                            agents[pid ^ 1].update(StepResult::Update(opp_diffs));
+                        }
+                        // TODO: Execute effect
+                    } else {
+                        return StepResult::Rejected;
+                    }
+                } else {
                     return StepResult::Rejected;
                 }
-
-                // TODO: Validate energy requirements
-                // TODO: Execute attack (damage, effects, etc.)
-                // For now, just end the turn after attack
 
                 return self.handle_end_turn();
             }
@@ -911,6 +1050,63 @@ impl Game {
         }
 
         StepResult::Update(diffs)
+    }
+
+    fn select_prize(
+        &mut self,
+        agents: &mut [&mut dyn PlayerAgent; 2],
+        pid: usize,
+        prize_count: usize,
+    ) -> Option<StepResult> {
+        let player = &mut self.state.player_state[pid];
+        let valid_indexes = player
+            .prize_cards
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, card)| card.is_some().then_some(idx as u8))
+            .collect::<Vec<u8>>();
+        let prize_count = std::cmp::min(prize_count, valid_indexes.len()) as u8;
+        let choices = vec![ChoiceSpec::Prize(prize_count)];
+        loop {
+            let decision = agents[pid].decide(&choices);
+            match decision {
+                Action::Prize(prize_indexes) => {
+                    if prize_indexes.len() == prize_count as usize {
+                        let mut indexes_valid = true;
+                        for &idx in &prize_indexes {
+                            if !valid_indexes.contains(&idx) {
+                                indexes_valid = false;
+                                break;
+                            }
+                        }
+                        if indexes_valid {
+                            let mut cards = Vec::with_capacity(prize_count as usize);
+                            for &idx in &prize_indexes {
+                                // Safe to unwrap as we checked valid indexes earlier
+                                cards.push(player.prize_cards[idx as usize].take().unwrap());
+                            }
+                            let prize_diff = Diff::PlayerPrize(prize_indexes);
+                            player.hand.extend(cards.clone());
+                            let hand_diff = Diff::PlayerHand(CardVecDiff::Added(cards));
+                            let opponent_diffs = vec![prize_diff.sanitize(), hand_diff.sanitize()];
+                            let player_diffs = vec![prize_diff, hand_diff];
+                            // Update agents
+                            agents[pid].update(StepResult::Success(player_diffs));
+                            agents[pid ^ 1].update(StepResult::Update(opponent_diffs));
+                            return None;
+                        }
+                    }
+                }
+                Action::Resign => {
+                    return Some(StepResult::End(Some(false)));
+                }
+                Action::Panic => {
+                    return Some(StepResult::End(None));
+                }
+                _ => {} // Keep looping
+            }
+            agents[pid].update(StepResult::Rejected);
+        }
     }
 
     /// Handle end of turn: switch player, reset flags, draw card

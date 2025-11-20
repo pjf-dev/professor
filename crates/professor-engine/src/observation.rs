@@ -69,6 +69,21 @@ impl ObservedGameState {
                 apply_card_vec_diff(discard_diff, &mut self.opponent_discard)
             }
             Diff::Stadium(stadium_diff) => self.stadium = stadium_diff,
+            Diff::PlayerPrize(prizes_taken) => {
+                apply_prize_diff(prizes_taken, &mut self.player_prize)
+            }
+            Diff::OpponentPrize(prizes_taken) => {
+                apply_prize_diff(prizes_taken, &mut self.opponent_prize)
+            }
+        }
+    }
+}
+
+fn apply_prize_diff(prizes_taken: Vec<u8>, prize_vec: &mut [bool]) {
+    for idx in prizes_taken {
+        let idx = idx as usize;
+        if idx < prize_vec.len() {
+            prize_vec[idx] = true;
         }
     }
 }
@@ -100,6 +115,9 @@ fn apply_bench_diff(diff: BenchDiff, bench: &mut [Option<GPokemon>]) {
                 apply_pokemon_diff(diff, pokemon);
             }
         }
+        BenchDiff::Knockout(idx) => {
+            bench[idx] = None;
+        }
     }
 }
 
@@ -117,6 +135,9 @@ fn apply_active_diff(diff: ActiveDiff, active: &mut Option<GPokemon>) {
                     apply_pokemon_diff(diff, active);
                 }
             }
+        }
+        ActiveDiff::Knockout => {
+            active.take();
         }
     }
 }

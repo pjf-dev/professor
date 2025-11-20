@@ -8,7 +8,9 @@ use egui::{
     Stroke, UiKind, ViewportCommand,
 };
 use professor_core::SharedCard;
-use professor_engine::{Action, ChoiceSpec, ObservedGameState, PokemonTarget, StepResult};
+use professor_engine::{
+    Action, AttackChoice, ChoiceSpec, ObservedGameState, PokemonTarget, StepResult,
+};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -51,14 +53,14 @@ struct Choices {
     play_basic: Option<(Vec<u8>, Vec<u8>)>,          // hand indexes, bench indexes
     evolve: Option<HashMap<u8, Vec<PokemonTarget>>>, // hand index + list of legal targets
     set_active: Option<Vec<u8>>,                     // bench indexes
+    attack: Option<Vec<AttackChoice>>,               // attack indexes
     energy: Option<(Vec<u8>, Vec<PokemonTarget>)>,   // hand indexes, legal targets
     item: Option<Vec<u8>>,                           // hand indexes
     supporter: Option<Vec<u8>>,                      // hand indexes
     stadium: Option<Vec<u8>>,                        // hand indexes
     tool: Option<(Vec<u8>, Vec<PokemonTarget>)>,     // hand indexes, legal targets
-    // attack: ,
-    retreat: Option<(u8, Vec<u8>)>, // req energy, bench indexes
-    pass: bool,                     // Is almost always true
+    retreat: Option<(u8, Vec<u8>)>,                  // req energy, bench indexes
+    pass: bool,                                      // Is almost always true
 }
 
 impl Choices {
@@ -70,6 +72,7 @@ impl Choices {
             play_basic: None,
             evolve: None,
             set_active: None,
+            attack: None,
             energy: None,
             item: None,
             supporter: None,
@@ -123,7 +126,9 @@ impl Choices {
                 } => {
                     zone_choices.tool = Some((hand_indices, valid_targets));
                 }
-                ChoiceSpec::Attack { .. } => {}
+                ChoiceSpec::Attack { available_attacks } => {
+                    zone_choices.attack = Some(available_attacks);
+                }
                 ChoiceSpec::Retreat {
                     required_energy,
                     bench_indices,

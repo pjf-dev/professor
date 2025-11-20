@@ -63,7 +63,7 @@ pub enum EnergyType {
     // Fairy // Not legal in Standard
 }
 
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum PokemonStage {
     Basic,
@@ -71,7 +71,7 @@ pub enum PokemonStage {
     Stage2,
 }
 
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum PokemonAttribute {
     #[allow(non_camel_case_types)]
@@ -96,7 +96,7 @@ pub struct Pokemon {
     pub ability: Option<Vec<Effect>>,
 }
 
-#[derive(Debug, Eq, PartialEq, Hash)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 pub enum TrainerType {
     Item,

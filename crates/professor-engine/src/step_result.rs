@@ -24,6 +24,8 @@ pub enum Diff {
     PlayerDiscard(CardVecDiff),
     OpponentDiscard(CardVecDiff),
     Stadium(Option<SharedCard>),
+    PlayerPrize(Vec<u8>), // idxes taken
+    OpponentPrize(Vec<u8>),
 }
 impl Diff {
     /// Sanitizes a Diff result to report updates to the other player
@@ -41,12 +43,14 @@ impl Diff {
             Diff::PlayerActive(card_diff) => Diff::OpponentActive(card_diff.clone()),
             Diff::PlayerDiscard(card_diff) => Diff::OpponentDiscard(card_diff.clone()),
             Diff::Stadium(card_diff) => Diff::Stadium(card_diff.clone()),
+            Diff::PlayerPrize(prizes_taken) => Diff::OpponentPrize(prizes_taken.clone()),
             // Opponent Diffs explicitly set to none as they should've been reported in
             // unsanitized form to the player whose action caused the initial diff
             Diff::OpponentHand(_)
             | Diff::OpponentBench(_)
             | Diff::OpponentDiscard(_)
-            | Diff::OpponentActive(_) => Diff::None,
+            | Diff::OpponentActive(_)
+            | Diff::OpponentPrize(_) => Diff::None,
         }
     }
 }
@@ -62,6 +66,7 @@ pub enum ActiveDiff {
     Added(GPokemon),
     Retreated,
     Changed(Vec<PokemonDiff>),
+    Knockout,
 }
 
 #[derive(Clone, Debug)]
@@ -69,6 +74,7 @@ pub enum BenchDiff {
     Added(usize, GPokemon),
     Removed(usize),
     Changed(usize, Vec<PokemonDiff>),
+    Knockout(usize),
 }
 
 #[derive(Clone, Debug)]
