@@ -4,8 +4,8 @@ use crate::game_state::{GPokemon, GameState, PlayerState};
 use crate::step_result::{ActiveDiff, BenchDiff, CardVecDiff, Diff, PokemonDiff, StepResult};
 use crate::{GCard, GEnergy, GTrainer};
 use professor_core::{
-    Card, CardData, EffectAction, EffectCondition, EffectTarget, EffectTiming, PlayerID,
-    PlayerTarget, PokemonAttribute, PokemonEffectTarget, PokemonStage, PokemonTargetSpec,
+    Card, CardData, EffectAction, EffectCondition, EffectTarget, EffectTiming, Energy, EnergyType,
+    PlayerID, PlayerTarget, PokemonAttribute, PokemonEffectTarget, PokemonStage, PokemonTargetSpec,
     SharedCard, StatusFlags, TrainerType,
 };
 use rand::Rng;
@@ -1065,13 +1065,13 @@ impl Game {
             .enumerate()
             .filter_map(|(idx, card)| card.is_some().then_some(idx as u8))
             .collect::<Vec<u8>>();
-        let prize_count = std::cmp::min(prize_count, valid_indexes.len()) as u8;
+        let mut prize_count = std::cmp::min(prize_count, valid_indexes.len()) as u8;
         let choices = vec![ChoiceSpec::Prize(prize_count)];
-        loop {
+        while prize_count != 0 {
             let decision = agents[pid].decide(&choices);
             match decision {
                 Action::Prize(prize_indexes) => {
-                    if prize_indexes.len() == prize_count as usize {
+                    if prize_indexes.len() <= prize_count as usize {
                         let mut indexes_valid = true;
                         for &idx in &prize_indexes {
                             if !valid_indexes.contains(&idx) {
@@ -1081,6 +1081,7 @@ impl Game {
                         }
                         if indexes_valid {
                             let mut cards = Vec::with_capacity(prize_count as usize);
+                            prize_count -= prize_indexes.len() as u8;
                             for &idx in &prize_indexes {
                                 // Safe to unwrap as we checked valid indexes earlier
                                 cards.push(player.prize_cards[idx as usize].take().unwrap());
@@ -1093,7 +1094,6 @@ impl Game {
                             // Update agents
                             agents[pid].update(StepResult::Success(player_diffs));
                             agents[pid ^ 1].update(StepResult::Update(opponent_diffs));
-                            return None;
                         }
                     }
                 }
@@ -1106,6 +1106,12 @@ impl Game {
                 _ => {} // Keep looping
             }
             agents[pid].update(StepResult::Rejected);
+        }
+        if player.prize_cards.iter().all(|c| c.is_none()) {
+            // No prizes left, player wins
+            Some(StepResult::End(Some(true)))
+        } else {
+            None
         }
     }
 
@@ -1147,9 +1153,10 @@ impl Game {
         }
 
         if let Some(active_pokemon) = &player.active_pokemon {
-            choices.push(ChoiceSpec::Attack {
-                available_attacks: self.get_available_attacks(active_pokemon),
-            });
+            let available_attacks = self.get_available_attacks(active_pokemon);
+            if !available_attacks.is_empty() {
+                choices.push(ChoiceSpec::Attack { available_attacks });
+            }
         }
 
         choices.push(ChoiceSpec::Pass);
@@ -1339,12 +1346,51 @@ impl Game {
 
     fn get_available_attacks(
         &self,
-        _active_pokemon: &crate::game_state::GPokemon,
+        active_pokemon: &crate::game_state::GPokemon,
     ) -> Vec<AttackChoice> {
         // This is a placeholder - in a full implementation, we'd need to parse attack data
         // from the card data, check energy requirements, etc.
         // For now, we'll return an empty vector since attack parsing is complex
-        Vec::new()
+        let mut attack_choices = Vec::new();
+        for (i, attack) in active_pokemon.base_typed().attacks.iter().enumerate() {
+            let mut e_req = attack.energy_requirement.clone();
+            let mut colorless_count = e_req
+                .extract_if(0..e_req.len(), |energy| {
+                    matches!(energy, EnergyType::Colorless)
+                })
+                .count();
+            for attached_energy in &active_pokemon.attached_energy {
+                if e_req.is_empty() {
+                    break;
+                }
+                match attached_energy.base_typed() {
+                    Energy::Basic(e_type) => {
+                        if let Some((j, _)) = e_req
+                            .iter()
+                            .enumerate()
+                            .rfind(|(_, energy)| *energy == e_type)
+                        {
+                            e_req.remove(j);
+                        } else if colorless_count > 0 {
+                            colorless_count -= 1;
+                        }
+                    }
+                    Energy::Special(_energy) => {
+                        continue;
+                    }
+                }
+            }
+            if e_req.is_empty() && colorless_count == 0 {
+                // Requirement satisfied
+                let choice = AttackChoice {
+                    attack_index: i as u8,
+                    target: vec![PokemonTarget::OpponentActive],
+                    energy_cost: 0,
+                };
+                attack_choices.push(choice);
+            }
+        }
+        attack_choices
     }
 
     /// Check if the game is over (win condition met) excluding no draw condition
