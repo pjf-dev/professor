@@ -144,7 +144,7 @@ impl Choices {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Targeting {
     pub sources: Option<HashMap<PokemonTarget, CardAction>>,
     pub targets: Option<HashMap<PokemonTarget, CardAction>>,
@@ -381,6 +381,16 @@ impl GameWindow {
                     })
                     .collect();
                 targets = [(PokemonTarget::PlayerActive, CardAction::None)].into();
+            } else if let Some(_prize_count) = choices.prize {
+                for (i, taken) in self.player_state.player_prize.iter().enumerate() {
+                    if !taken {
+                        // TODO: Support multiple prize in a single action
+                        sources.insert(
+                            PokemonTarget::PlayerPrize(i as u8),
+                            CardAction::Decide(Action::Prize(vec![i as u8])),
+                        );
+                    }
+                }
             } else {
                 // Hand targeting
                 // basic, energy, item, supporter, tool, stadium should all be exclusive of each other on each card
@@ -566,7 +576,12 @@ impl GameWindow {
                 }
                 // Bench targeting
                 // Active targeting
-                // Prize targeting
+                if let Some(attacks) = &choices.attack {
+                    sources.insert(
+                        PokemonTarget::PlayerActive,
+                        CardAction::DecideAttack(attacks.clone()),
+                    );
+                }
             }
             let targeting = Targeting {
                 sources: Some(sources),

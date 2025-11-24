@@ -5,12 +5,12 @@ use eframe::epaint::Color32;
 use eframe::epaint::textures::{TextureFilter, TextureOptions};
 use egui::panel::Side;
 use egui::{
-    Align, Button, Context, Direction, Frame, Id, Image, Layout, Margin, Pos2, Rect, Response,
-    RichText, ScrollArea, Sense, Shadow, Stroke, StrokeKind, Ui, UiBuilder, Vec2, ViewportCommand,
-    Widget, WidgetWithState,
+    Align, Button, Context, Direction, Frame, Id, Image, Layout, Margin, Popup, Pos2, Rect,
+    Response, RichText, ScrollArea, Sense, Shadow, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
+    ViewportCommand, Widget, WidgetWithState,
 };
 use professor_core::Energy;
-use professor_engine::{Action, GCard, GPokemon, ObservedGameState, PokemonTarget};
+use professor_engine::{Action, AttackChoice, GCard, GPokemon, ObservedGameState, PokemonTarget};
 use std::cell::{Cell, RefCell};
 use std::cmp::PartialEq;
 use std::f32::consts::PI;
@@ -45,10 +45,11 @@ impl HalfState {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub enum CardAction {
     Decide(Action),
     Target(Targeting),
+    DecideAttack(Vec<AttackChoice>),
     #[default]
     None,
 }
@@ -236,9 +237,24 @@ impl Widget for BoardHalf<'_> {
                 targeting.sources.as_mut().and_then(|s| s.remove(&target))
             }
         };
+        let get_action_clone = |target: PokemonTarget| {
+            let targeting = self.targeting.borrow();
+            if let Some(action) = targeting
+                .targets
+                .as_ref()
+                .and_then(|t| t.get(&target).cloned())
+            {
+                Some(action)
+            } else {
+                targeting
+                    .targets
+                    .as_ref()
+                    .and_then(|t| t.get(&target).cloned())
+            }
+        };
 
         let ctx = ui.ctx().clone();
-        let apply_action = |target: PokemonTarget| match get_action(target).unwrap() {
+        let apply_action = |target: PokemonTarget, action: CardAction| match action {
             CardAction::Decide(action) => {
                 if self.decision_tx.send(action).is_ok() {
                     self.refresh_actions.set(true);
@@ -253,9 +269,13 @@ impl Widget for BoardHalf<'_> {
             CardAction::None => {
                 self.refresh_actions.set(true);
             }
+            CardAction::DecideAttack(_attacks) => {} // Shouldn't reach apply_action
         };
 
-        let show_pokemon = |pokemon: Option<&GPokemon>, target: PokemonTarget, ui: &mut Ui| {
+        let show_pokemon = |pokemon: Option<&GPokemon>,
+                            target: PokemonTarget,
+                            ui: &mut Ui|
+         -> Response {
             let mut card = widgets::Card::new()
                 .rotation(rotation)
                 .size(card_size)
@@ -367,8 +387,14 @@ impl Widget for BoardHalf<'_> {
                 ui.add(card)
             };
             if has_action(target) && card_res.interact(Sense::click()).clicked() {
-                apply_action(target);
+                if !matches!(
+                    get_action_clone(target).unwrap(),
+                    CardAction::DecideAttack(_)
+                ) {
+                    apply_action(target, get_action(target).unwrap());
+                }
             }
+            card_res
         };
 
         let response = egui::Frame::new()
@@ -414,7 +440,10 @@ impl Widget for BoardHalf<'_> {
                                                 if has_action(target)
                                                     && card_res.interact(Sense::click()).clicked()
                                                 {
-                                                    apply_action(target);
+                                                    apply_action(
+                                                        target,
+                                                        get_action(target).unwrap(),
+                                                    );
                                                 }
                                                 if j != chunk_len - 1 {
                                                     ui.add_space(space_md.x);
@@ -456,7 +485,7 @@ impl Widget for BoardHalf<'_> {
                                 if has_action(target_deck)
                                     && deck_res.interact(Sense::click()).clicked()
                                 {
-                                    apply_action(target_deck);
+                                    apply_action(target_deck, get_action(target_deck).unwrap());
                                 }
                                 ui.add_space(space_md.y);
                                 // Pass button
@@ -490,7 +519,10 @@ impl Widget for BoardHalf<'_> {
                                 let discard_res = ui.add(discard_top);
                                 if discard_res.interact(Sense::click()).clicked() {
                                     if has_action(target_discard) {
-                                        apply_action(target_discard);
+                                        apply_action(
+                                            target_discard,
+                                            get_action(target_discard).unwrap(),
+                                        );
                                     } else if !discard.is_empty() {
                                         let half_state = HalfState {
                                             discard_modal_active: true,
@@ -509,7 +541,31 @@ impl Widget for BoardHalf<'_> {
                         ui.with_layout(v_layout, |ui| {
                             ui.add_space(space_sm.y);
                             // Active
-                            show_pokemon(active.as_ref(), target_active, ui);
+                            let card_res = show_pokemon(active.as_ref(), target_active, ui);
+                            if let Some(action) = self
+                                .targeting
+                                .borrow()
+                                .sources
+                                .as_ref()
+                                .and_then(|s| s.get(&target_active))
+                                && let CardAction::DecideAttack(attacks) = action
+                            {
+                                Popup::menu(&card_res).show(|ui| {
+                                    for (i, _attack) in attacks.iter().enumerate() {
+                                        // TODO: Attack targeting if needed
+                                        // TODO: Energy cost choosing if needed
+                                        if ui.button(format!("Attack {i}")).clicked() {
+                                            self.decision_tx
+                                                .send(Action::Attack {
+                                                    attack_index: i as u8,
+                                                    target_pokemon: PokemonTarget::OpponentActive,
+                                                })
+                                                .unwrap();
+                                        }
+                                    }
+                                });
+                            }
+
                             ui.add_space(space_sm.y);
                             // Bench
                             let bench_len = bench.len();
@@ -606,12 +662,10 @@ impl Widget for BoardHalf<'_> {
                                         if has_action {
                                             sense |= Sense::click();
                                         }
-                                        let interact_res = ui.allocate_rect(interact_rect, sense);
-                                        if has_action && interact_res.clicked() {
-                                            apply_action(target);
-                                        }
+                                        let mut interact_res =
+                                            ui.allocate_rect(interact_rect, sense);
                                         if self.half == HalfType::Player {
-                                            interact_res.on_hover_ui(|ui| {
+                                            interact_res = interact_res.on_hover_ui(|ui| {
                                                 ui.add(
                                                     ui_card
                                                         .size(card_size_mag)
@@ -619,6 +673,9 @@ impl Widget for BoardHalf<'_> {
                                                         .stroke(Stroke::NONE),
                                                 );
                                             });
+                                        }
+                                        if has_action && interact_res.clicked() {
+                                            apply_action(target, get_action(target).unwrap());
                                         }
                                         card_res
                                     } else {
@@ -667,7 +724,7 @@ impl Widget for BoardHalf<'_> {
                                     if has_action(target)
                                         && card_res.interact(Sense::click()).clicked()
                                     {
-                                        apply_action(target);
+                                        apply_action(target, get_action(target).unwrap());
                                     }
                                     if i != discard.len() - 1 {
                                         ui.add_space(space_md.y);
