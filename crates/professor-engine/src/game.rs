@@ -151,6 +151,18 @@ impl Game {
         let (p1_hand_diff, p1_mulligans) = self.state.player_state[0].init_draw_and_check(rng);
         let (p2_hand_diff, p2_mulligans) = self.state.player_state[1].init_draw_and_check(rng);
 
+        // Draw prize cards from deck
+        self.state.player_state[0].prize_cards = self.state.player_state[0]
+            .deck
+            .drain(0..6)
+            .map(|c| Some(c))
+            .collect();
+        self.state.player_state[1].prize_cards = self.state.player_state[1]
+            .deck
+            .drain(0..6)
+            .map(|c| Some(c))
+            .collect();
+
         // Update agents with their hands and mulligans
         let p1_hand_sanitized = p1_hand_diff.sanitize();
         agents[0].update(StepResult::Update(vec![p1_hand_diff]));
@@ -1065,6 +1077,7 @@ impl Game {
             .enumerate()
             .filter_map(|(idx, card)| card.is_some().then_some(idx as u8))
             .collect::<Vec<u8>>();
+        println!("Valid idx: {:?}", valid_indexes);
         let mut prize_count = std::cmp::min(prize_count, valid_indexes.len()) as u8;
         let choices = vec![ChoiceSpec::Prize(prize_count)];
         while prize_count != 0 {
@@ -1107,8 +1120,13 @@ impl Game {
             }
             agents[pid].update(StepResult::Rejected);
         }
-        if player.prize_cards.iter().all(|c| c.is_none()) {
-            // No prizes left, player wins
+        if player.prize_cards.iter().all(|c| c.is_none())
+            || self.state.player_state[pid ^ 1]
+                .bench
+                .iter()
+                .all(|b| b.is_none())
+        {
+            // No prizes left or opponent bench empty, player wins
             Some(StepResult::End(Some(true)))
         } else {
             None
@@ -1133,7 +1151,12 @@ impl Game {
         if player.active_pokemon.is_none() && !player.bench.is_empty() {
             // Must pick new active pokemon
             choices.push(ChoiceSpec::SetActiveFromBench {
-                bench_indices: (0..player.bench.len() as u8).collect(),
+                bench_indices: player
+                    .bench
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, c)| c.is_some().then_some(idx as u8))
+                    .collect(),
             });
             return choices;
         }
@@ -1360,7 +1383,7 @@ impl Game {
                 })
                 .count();
             for attached_energy in &active_pokemon.attached_energy {
-                if e_req.is_empty() {
+                if e_req.is_empty() && colorless_count == 0 {
                     break;
                 }
                 match attached_energy.base_typed() {

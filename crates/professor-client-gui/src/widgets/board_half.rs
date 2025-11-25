@@ -45,7 +45,7 @@ impl HalfState {
     }
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, Debug)]
 pub enum CardAction {
     Decide(Action),
     Target(Targeting),
@@ -237,24 +237,9 @@ impl Widget for BoardHalf<'_> {
                 targeting.sources.as_mut().and_then(|s| s.remove(&target))
             }
         };
-        let get_action_clone = |target: PokemonTarget| {
-            let targeting = self.targeting.borrow();
-            if let Some(action) = targeting
-                .targets
-                .as_ref()
-                .and_then(|t| t.get(&target).cloned())
-            {
-                Some(action)
-            } else {
-                targeting
-                    .targets
-                    .as_ref()
-                    .and_then(|t| t.get(&target).cloned())
-            }
-        };
 
         let ctx = ui.ctx().clone();
-        let apply_action = |target: PokemonTarget, action: CardAction| match action {
+        let apply_action = |target: PokemonTarget| match get_action(target).unwrap() {
             CardAction::Decide(action) => {
                 if self.decision_tx.send(action).is_ok() {
                     self.refresh_actions.set(true);
@@ -375,24 +360,42 @@ impl Widget for BoardHalf<'_> {
                 // Ensure cursor is in the right spot
                 ui.advance_cursor_after_rect(card_res.rect);
                 // Magnification effect
-                card_res.on_hover_ui(|ui| {
+                card_res.clone().on_hover_ui(|ui| {
                     ui.add(
                         card.rotation(0.0)
                             .size(card_size_mag)
                             .corner_radius(card_corner_mag)
                             .stroke(Stroke::NONE),
                     );
-                })
+                });
+                card_res
             } else {
                 ui.add(card)
             };
-            if has_action(target) && card_res.interact(Sense::click()).clicked() {
-                if !matches!(
-                    get_action_clone(target).unwrap(),
-                    CardAction::DecideAttack(_)
-                ) {
-                    apply_action(target, get_action(target).unwrap());
-                }
+            if target == target_active
+                && let Some(CardAction::DecideAttack(attacks)) = self
+                    .targeting
+                    .borrow()
+                    .sources
+                    .as_ref()
+                    .and_then(|s| s.get(&target))
+            {
+                Popup::menu(&card_res.interact(Sense::click())).show(|ui| {
+                    for (i, _attack) in attacks.iter().enumerate() {
+                        // TODO: Attack targeting if needed
+                        // TODO: Energy cost choosing if needed
+                        if ui.button(format!("Attack {}", i + 1)).clicked() {
+                            self.decision_tx
+                                .send(Action::Attack {
+                                    attack_index: i as u8,
+                                    target_pokemon: PokemonTarget::OpponentActive,
+                                })
+                                .unwrap();
+                        }
+                    }
+                });
+            } else if has_action(target) && card_res.interact(Sense::click()).clicked() {
+                apply_action(target);
             }
             card_res
         };
@@ -440,10 +443,7 @@ impl Widget for BoardHalf<'_> {
                                                 if has_action(target)
                                                     && card_res.interact(Sense::click()).clicked()
                                                 {
-                                                    apply_action(
-                                                        target,
-                                                        get_action(target).unwrap(),
-                                                    );
+                                                    apply_action(target);
                                                 }
                                                 if j != chunk_len - 1 {
                                                     ui.add_space(space_md.x);
@@ -485,7 +485,7 @@ impl Widget for BoardHalf<'_> {
                                 if has_action(target_deck)
                                     && deck_res.interact(Sense::click()).clicked()
                                 {
-                                    apply_action(target_deck, get_action(target_deck).unwrap());
+                                    apply_action(target_deck);
                                 }
                                 ui.add_space(space_md.y);
                                 // Pass button
@@ -519,15 +519,12 @@ impl Widget for BoardHalf<'_> {
                                 let discard_res = ui.add(discard_top);
                                 if discard_res.interact(Sense::click()).clicked() {
                                     if has_action(target_discard) {
-                                        apply_action(
-                                            target_discard,
-                                            get_action(target_discard).unwrap(),
-                                        );
+                                        apply_action(target_discard);
                                     } else if !discard.is_empty() {
-                                        let half_state = HalfState {
-                                            discard_modal_active: true,
-                                            init_modal: true,
-                                        };
+                                        let mut half_state =
+                                            HalfState::load(ui.ctx(), state_id).unwrap_or_default();
+                                        half_state.discard_modal_active = true;
+                                        half_state.init_modal = true;
                                         HalfState::store(half_state, ui.ctx(), state_id);
                                     }
                                 }
@@ -541,30 +538,7 @@ impl Widget for BoardHalf<'_> {
                         ui.with_layout(v_layout, |ui| {
                             ui.add_space(space_sm.y);
                             // Active
-                            let card_res = show_pokemon(active.as_ref(), target_active, ui);
-                            if let Some(action) = self
-                                .targeting
-                                .borrow()
-                                .sources
-                                .as_ref()
-                                .and_then(|s| s.get(&target_active))
-                                && let CardAction::DecideAttack(attacks) = action
-                            {
-                                Popup::menu(&card_res).show(|ui| {
-                                    for (i, _attack) in attacks.iter().enumerate() {
-                                        // TODO: Attack targeting if needed
-                                        // TODO: Energy cost choosing if needed
-                                        if ui.button(format!("Attack {i}")).clicked() {
-                                            self.decision_tx
-                                                .send(Action::Attack {
-                                                    attack_index: i as u8,
-                                                    target_pokemon: PokemonTarget::OpponentActive,
-                                                })
-                                                .unwrap();
-                                        }
-                                    }
-                                });
-                            }
+                            show_pokemon(active.as_ref(), target_active, ui);
 
                             ui.add_space(space_sm.y);
                             // Bench
@@ -675,7 +649,7 @@ impl Widget for BoardHalf<'_> {
                                             });
                                         }
                                         if has_action && interact_res.clicked() {
-                                            apply_action(target, get_action(target).unwrap());
+                                            apply_action(target);
                                         }
                                         card_res
                                     } else {
@@ -708,6 +682,7 @@ impl Widget for BoardHalf<'_> {
                             .max_width(self.sizes.discard_modal_width);
                         if half_state.init_modal {
                             scroll_area = scroll_area.horizontal_scroll_offset(0.0);
+                            let mut half_state = HalfState::load(ui.ctx(), state_id).unwrap();
                             half_state.init_modal = false;
                             HalfState::store(half_state, ui.ctx(), state_id);
                         }
@@ -724,7 +699,7 @@ impl Widget for BoardHalf<'_> {
                                     if has_action(target)
                                         && card_res.interact(Sense::click()).clicked()
                                     {
-                                        apply_action(target, get_action(target).unwrap());
+                                        apply_action(target);
                                     }
                                     if i != discard.len() - 1 {
                                         ui.add_space(space_md.y);
