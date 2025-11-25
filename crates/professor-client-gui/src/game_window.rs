@@ -4,8 +4,8 @@ use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use eframe::emath::{Pos2, Vec2};
 use egui::epaint::MarginF32;
 use egui::{
-    Align, Button, Color32, Frame, Id, ImageSource, Layout, Modal, Rect, RichText, ScrollArea,
-    Stroke, UiKind, ViewportCommand,
+    Align, Button, Color32, Frame, Id, ImageSource, Layout, Modal, Popup, Rect, RichText,
+    ScrollArea, Stroke, UiKind, ViewportCommand,
 };
 use professor_core::SharedCard;
 use professor_engine::{
@@ -46,6 +46,7 @@ struct MulliganStats {
     mulligans: Vec<Vec<SharedCard>>,
 }
 
+#[derive(Debug)]
 struct Choices {
     draw: Option<(u8, u8)>,                          // draw count
     prize: Option<u8>,                               // prize count
@@ -144,7 +145,7 @@ impl Choices {
     }
 }
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, Debug)]
 pub struct Targeting {
     pub sources: Option<HashMap<PokemonTarget, CardAction>>,
     pub targets: Option<HashMap<PokemonTarget, CardAction>>,
@@ -167,6 +168,8 @@ pub struct GameWindow {
     choices: Option<Choices>,
     targeting: Rc<RefCell<Targeting>>,
     refresh_actions: Rc<Cell<bool>>,
+    game_over: bool,
+    game_winner: Option<bool>,
 }
 
 impl GameWindow {
@@ -190,6 +193,8 @@ impl GameWindow {
             choices: None,
             targeting: Rc::new(RefCell::new(Targeting::default())),
             refresh_actions: Rc::new(Cell::new(false)),
+            game_over: false,
+            game_winner: None,
         }
     }
 
@@ -216,63 +221,68 @@ impl GameWindow {
             self.sized = true;
         }
 
-        // Check for StepResult and update accordingly, also clears step_result
-        match self.step_rx.try_recv() {
-            Ok(step_result) => {
-                match step_result {
-                    StepResult::PlayerMulligan(mulligans) => {
-                        self.player_mulligans = Some(MulliganStats {
-                            init: true,
-                            mulligans,
-                        });
-                    }
-                    StepResult::OpponentMulligan(mulligans) => {
-                        self.opponent_mulligans = Some(MulliganStats {
-                            init: true,
-                            mulligans,
-                        });
-                    }
-                    StepResult::Success(diffs) | StepResult::Update(diffs) => {
-                        for diff in diffs {
-                            self.player_state.apply_diff(diff);
+        if !self.game_over {
+            // Check for StepResult and update accordingly, also clears step_result
+            match self.step_rx.try_recv() {
+                Ok(step_result) => {
+                    match step_result {
+                        StepResult::PlayerMulligan(mulligans) => {
+                            self.player_mulligans = Some(MulliganStats {
+                                init: true,
+                                mulligans,
+                            });
+                        }
+                        StepResult::OpponentMulligan(mulligans) => {
+                            self.opponent_mulligans = Some(MulliganStats {
+                                init: true,
+                                mulligans,
+                            });
+                        }
+                        StepResult::Success(diffs) | StepResult::Update(diffs) => {
+                            for diff in diffs {
+                                self.player_state.apply_diff(diff);
+                            }
+                        }
+                        StepResult::End(winner) => {
+                            self.game_over = true;
+                            self.game_winner = winner;
+                        }
+                        StepResult::Rejected => {
+                            // Display error when implemented
                         }
                     }
-                    StepResult::End(_) => {}
-                    StepResult::Rejected => {
-                        // Display error when implemented
+                }
+                Err(err) => {
+                    match err {
+                        TryRecvError::Empty => {} // Simply continue
+                        TryRecvError::Disconnected => {
+                            // Game thread panicked
+                            ctx.send_viewport_cmd(ViewportCommand::Close);
+                        }
                     }
                 }
             }
-            Err(err) => {
-                match err {
-                    TryRecvError::Empty => {} // Simply continue
-                    TryRecvError::Disconnected => {
-                        // Game thread panicked
-                        ctx.send_viewport_cmd(ViewportCommand::Close);
-                    }
-                }
-            }
-        }
 
-        // Check for new choices and update choice actions
-        match self.choices_rx.try_recv() {
-            Ok(choices) => {
-                self.choices = choices.map(Choices::from_choice_specs);
-                if let Some(choices) = &self.choices {
-                    self.refresh_actions.set(true);
-                    if let Some((_min, max)) = choices.draw {
-                        self.draw_choice = max;
+            // Check for new choices and update choice actions
+            match self.choices_rx.try_recv() {
+                Ok(choices) => {
+                    self.choices = choices.map(Choices::from_choice_specs);
+                    if let Some(choices) = &self.choices {
+                        self.refresh_actions.set(true);
+                        if let Some((_min, max)) = choices.draw {
+                            self.draw_choice = max;
+                        }
+                    } else {
+                        self.targeting.replace(Targeting::default());
                     }
-                } else {
-                    self.targeting.replace(Targeting::default());
                 }
-            }
-            Err(err) => {
-                match err {
-                    TryRecvError::Empty => {} // Continue
-                    TryRecvError::Disconnected => {
-                        // Game thread panicked
-                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                Err(err) => {
+                    match err {
+                        TryRecvError::Empty => {} // Continue
+                        TryRecvError::Disconnected => {
+                            // Game thread panicked
+                            ctx.send_viewport_cmd(ViewportCommand::Close);
+                        }
                     }
                 }
             }
@@ -377,6 +387,17 @@ impl GameWindow {
                             CardAction::Decide(Action::PlayStarterPokemon {
                                 hand_index: i as u8,
                             }),
+                        )
+                    })
+                    .collect();
+                targets = [(PokemonTarget::PlayerActive, CardAction::None)].into();
+            } else if let Some(bench_idxes) = &choices.set_active {
+                sources = bench_idxes
+                    .iter()
+                    .map(|i| {
+                        (
+                            PokemonTarget::PlayerBench(*i),
+                            CardAction::Decide(Action::SetActiveFromBench { bench_index: *i }),
                         )
                     })
                     .collect();
@@ -641,20 +662,17 @@ impl GameWindow {
                     let button = Button::new(debug_text).min_size(debug_size);
 
                     let button_res = ui.place(button_rect, button);
-                    if button_res.clicked() {
-                        println!("{:#?}", self.player_state)
-                    }
-                    // Popup::menu(&button_res).show(|ui| {
-                    //     if ui.add(Button::new("Show Mulligan")).clicked() {
-                    //         // Activate mulligan modal
-                    //         let mulligan_count: usize = 4;
-                    //
-                    //         let mulligan = vec![0, 1, 2, 3, 4, 5, 6];
-                    //         let mulligans = repeat_n(mulligan, mulligan_count).collect::<Vec<_>>();
-                    //         self.mulligans.0 = true;
-                    //         self.mulligans.1 = Some(mulligans);
-                    //     }
-                    // });
+                    Popup::menu(&button_res).show(|ui| {
+                        if ui.add(Button::new("Player State")).clicked() {
+                            println!("{:#?}", self.player_state)
+                        }
+                        if ui.add(Button::new("Choices")).clicked() {
+                            println!("{:#?}", self.choices)
+                        }
+                        if ui.add(Button::new("Targeting")).clicked() {
+                            println!("{:#?}", self.targeting)
+                        }
+                    });
                 }
             });
 
@@ -788,6 +806,41 @@ impl GameWindow {
                     );
                 });
             // Draws modal shouldn't close until draw choice becomes None
+        } else if self.game_over {
+            let over_modal = Modal::new(Id::from(ctx.viewport_id()).with("game_over_modal"))
+                .frame(Frame::popup(&style).inner_margin(MarginF32::from(self.sizes.space_md)))
+                .show(ctx, |ui| {
+                    ui.allocate_ui_with_layout(
+                        self.draw_modal_size,
+                        Layout::top_down(Align::Center),
+                        |ui| {
+                            ui.heading("Game Over");
+                            ui.add_space(self.sizes.space_sm.y);
+                            ui.separator();
+                            ui.add_space(self.sizes.space_sm.y);
+                            let over_str = match self.game_winner {
+                                Some(true) => "You win, congratulations on your victory!",
+                                Some(false) => "You lost, better luck next time.",
+                                None => "Nobody wins, the game ended in a draw.",
+                            };
+                            ui.label(over_str);
+                            ui.add_space(self.sizes.space_sm.y);
+                            ui.separator();
+                            ui.add_space(self.sizes.space_sm.y);
+                            let ok_button = Button::new("Ok").min_size(Vec2::new(
+                                ui.available_width(),
+                                ui.available_height() * 0.10,
+                            ));
+                            let ok_res = ui.add(ok_button);
+                            if ok_res.clicked() {
+                                ctx.send_viewport_cmd(ViewportCommand::Close);
+                            }
+                        },
+                    );
+                });
+            if over_modal.should_close() {
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
         }
     }
 }
