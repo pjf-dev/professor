@@ -33,6 +33,31 @@ GUI client built with egui/eframe for playing and testing Pokémon TCG matches. 
 
 ---
 
+## Requirements
+
+- **Rust toolchain**: 1.85.0 or later (required for Rust edition 2024)
+- **Operating System**: Windows, macOS, or Linux
+
+---
+
+## Quick Start
+
+1. **Clone the repository**:
+```bash
+git clone <repository-url>
+cd professor
+```
+
+2. **Initialize submodules**:
+```bash
+git submodule update --init --recursive
+```
+
+3. **Build all crates**:
+```bash
+cargo build --workspace
+```
+
 ## Building the Project
 
 ### Build All Crates
