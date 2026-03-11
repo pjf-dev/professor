@@ -123,7 +123,7 @@ fn parse_input(input: Vec<PathBuf>) -> clap::error::Result<CardDB> {
         .into_iter()
         .flatten()
         .collect::<Vec<serde_json::Value>>();
-    let cards = crate::parser::parse(&cards_raw);
+    let cards = crate::parser::parse_all(&cards_raw);
     if !cards.errors.is_empty() {
         eprintln!(
             "{} errors encountered while parsing card json:",
