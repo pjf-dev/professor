@@ -1,6 +1,6 @@
 use crate::game_state::GPokemon;
 use crate::{ActiveDiff, BenchDiff, CardVecDiff, Diff, GCard, PokemonDiff};
-use professor_core::SharedCard;
+use professor_core::types::SharedCard;
 
 /// Game state that is observable by player agents
 #[derive(Debug)]

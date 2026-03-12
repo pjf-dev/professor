@@ -4,10 +4,15 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-bitcode = { workspace = true, optional = true }
 bitflags = "2.9.4"
+# Optional bitcode
+bitcode = { workspace = true, optional = true }
+# Optional Parsing dependencies
+serde = {workspace = true, optional = true, features = ["derive"]}
+serde_json = { workspace = true, optional = true }
 
 [features]
 default = []
 bitcode = ["dep:bitcode"]
+parser = ["dep:serde", "dep:serde_json"]
 multi-thread = []

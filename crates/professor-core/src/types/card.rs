@@ -1,5 +1,12 @@
-use crate::{Attack, Effect};
+use crate::types::{Attack, Effect};
 use bitflags::bitflags;
+#[cfg(feature = "parser")]
+use {
+    crate::parser::serde::CardIDVisitor,
+    serde::{Deserialize, Deserializer},
+    serde::de::Error,
+    serde_json::{Map}
+};
 
 #[derive(Debug, Eq, PartialEq, Hash, Clone)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
@@ -17,18 +24,32 @@ impl CardID {
     }
 }
 
+#[cfg(feature = "parser")]
+impl<'de> Deserialize<'de> for CardID {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>
+    {
+        deserializer.deserialize_str(CardIDVisitor)
+    }
+}
+
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+#[cfg_attr(feature = "parser", derive(serde::Deserialize))]
 pub struct Card {
     pub name: String,
     pub id: CardID,
     pub img_url: String,
+    #[cfg_attr(feature = "parser", serde(flatten))]
     pub data: CardData,
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+#[cfg_attr(feature = "parser", derive(serde::Deserialize), serde(tag = "supertype"))]
 pub enum CardData {
+    #[cfg_attr(feature = "parser", serde(alias = "Pokémon"))]
     Pokemon(Pokemon),
     Energy(Energy),
     Trainer(Trainer),
@@ -36,9 +57,28 @@ pub enum CardData {
 
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+// #[cfg_attr(feature = "parser", derive(serde::Deserialize))]
 pub enum Energy {
     Basic(EnergyType),
     Special(SpecialEnergy),
+}
+impl<'de> Deserialize<'de> for Energy {
+
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>
+    {
+        let map = Map::deserialize(deserializer)?;
+        let subtypes = map.get("subtypes")
+            .ok_or(D::Error::missing_field("subtypes"))?.clone();
+        let subtypes: Vec<String> = serde_json::from_value(subtypes)?;
+        let subtype = subtypes.first().ok_or(D::Error::invalid_length(0, "array of at least length 1"))?;
+        match subtype.as_str() {
+            "Basic" => Ok(),
+            "Special" => Ok(),
+        }
+
+    }
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]

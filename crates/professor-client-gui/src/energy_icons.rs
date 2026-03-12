@@ -1,5 +1,5 @@
 use egui::{ImageSource, include_image};
-use professor_core::EnergyType;
+use professor_core::types::EnergyType;
 
 pub const COLORLESS: ImageSource = include_image!("../assets/energy_icons/colorless.png");
 pub const DARK: ImageSource = include_image!("../assets/energy_icons/dark.png");

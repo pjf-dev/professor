@@ -9,7 +9,7 @@ path = "src/main.rs"
 required-features = ["bin"]
 
 [dependencies]
-professor-core = { path = "../professor-core", features = ["bitcode"] }
+professor-core = { path = "../professor-core", features = ["bitcode", "parser"] }
 thiserror = { workspace = true }
 serde_json = { workspace = true }
 clap = { version = "4.5.47", features = ["derive"], optional = true }

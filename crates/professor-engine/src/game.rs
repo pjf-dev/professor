@@ -3,18 +3,14 @@ use crate::agent::PlayerAgent;
 use crate::game_state::{GPokemon, GameState, PlayerState};
 use crate::step_result::{ActiveDiff, BenchDiff, CardVecDiff, Diff, PokemonDiff, StepResult};
 use crate::{GCard, GEnergy, GTrainer};
-use professor_core::{
-    Card, CardData, EffectAction, EffectCondition, EffectTarget, EffectTiming, Energy, EnergyType,
-    PlayerID, PlayerTarget, PokemonAttribute, PokemonEffectTarget, PokemonStage, PokemonTargetSpec,
-    SharedCard, StatusFlags, TrainerType,
-};
+use professor_core::types::*;
 use rand::Rng;
 use std::collections::{HashMap, VecDeque};
 
 // #[cfg(not(feature = "multi-thread"))]
-// type CardDB = std::rc::Rc<professor_core::CardDB>;
+// type CardDB = std::rc::Rc<professor_core::types::CardDB>;
 // #[cfg(feature = "multi-thread")]
-// type CardDB = std::sync::Arc<professor_core::CardDB>;
+// type CardDB = std::sync::Arc<professor_core::types::CardDB>;
 
 pub struct Game {
     state: GameState,
@@ -559,9 +555,9 @@ impl Game {
                         }
                     };
                     match trainer.r#type {
-                        professor_core::TrainerType::Supporter
-                        | professor_core::TrainerType::Item => {
-                            if trainer.r#type == professor_core::TrainerType::Supporter {
+                        professor_core::types::TrainerType::Supporter
+                        | professor_core::types::TrainerType::Item => {
+                            if trainer.r#type == professor_core::types::TrainerType::Supporter {
                                 if player.played_supporter {
                                     return StepResult::Rejected;
                                 } else {
@@ -747,7 +743,7 @@ impl Game {
                             player.discard.push(card.clone());
                             diffs.push(Diff::PlayerDiscard(CardVecDiff::Added(vec![card])));
                         }
-                        professor_core::TrainerType::Stadium => {
+                        professor_core::types::TrainerType::Stadium => {
                             if player.played_stadium {
                                 return StepResult::Rejected;
                             }
@@ -1289,18 +1285,18 @@ impl Game {
         for (i, card) in player.hand.iter().enumerate() {
             if let CardData::Trainer(trainer) = &card.data {
                 match trainer.r#type {
-                    professor_core::TrainerType::Item => item_indices.push(i as u8),
-                    professor_core::TrainerType::Supporter => {
+                    professor_core::types::TrainerType::Item => item_indices.push(i as u8),
+                    professor_core::types::TrainerType::Supporter => {
                         if !player.played_supporter {
                             supporter_indices.push(i as u8);
                         }
                     }
-                    professor_core::TrainerType::Stadium => {
+                    professor_core::types::TrainerType::Stadium => {
                         if !player.played_stadium {
                             stadium_indices.push(i as u8);
                         }
                     }
-                    professor_core::TrainerType::Tool => tool_indices.push(i as u8),
+                    professor_core::types::TrainerType::Tool => tool_indices.push(i as u8),
                 }
             }
         }
@@ -1351,7 +1347,7 @@ impl Game {
         if let Some(active_pokemon) = &player.active_pokemon {
             // Check if Pokemon can retreat (not asleep or paralyzed)
             if !active_pokemon.status_flags.contains(
-                professor_core::StatusFlags::Asleep | professor_core::StatusFlags::Paralyzed,
+                professor_core::types::StatusFlags::Asleep | professor_core::types::StatusFlags::Paralyzed,
             ) {
                 let retreat_cost = active_pokemon.base_typed().retreat_cost;
                 let available_energy = active_pokemon.attached_energy.len() as u8;

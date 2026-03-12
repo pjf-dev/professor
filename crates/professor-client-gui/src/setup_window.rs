@@ -1,6 +1,6 @@
 use eframe::emath::{Pos2, Vec2};
 use egui::{Modal, UiKind, ViewportCommand};
-use professor_core::{CardDB, CardID, SharedCard};
+use professor_core::types::{CardDB, CardID, SharedCard};
 use professor_engine::Game;
 
 // Main window state

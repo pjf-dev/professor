@@ -1,6 +1,6 @@
 // Structs for game effects like attacks, abilities, and trainers
 
-use crate::{EnergyType, PokemonAttribute, PokemonStage, StatusFlags, TrainerType};
+use crate::types::{EnergyType, PokemonAttribute, PokemonStage, StatusFlags, TrainerType};
 
 #[derive(Debug, Eq, PartialEq, Hash, Clone)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]

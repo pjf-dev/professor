@@ -1,6 +1,6 @@
 use clap::error::ErrorKind;
 use clap::{Args, Error};
-use professor_core::CardDB;
+use professor_core::types::CardDB;
 use std::fs;
 use std::fs::OpenOptions;
 use std::io::Write;

@@ -1,7 +1,5 @@
 use crate::{CardVecDiff, Diff, PokemonDiff};
-use professor_core::{
-    CardData, Energy, PlayerID, Pokemon, PokemonStage, SharedCard, StatusFlags, Trainer,
-};
+use professor_core::types::*;
 use rand::seq::SliceRandom;
 
 pub trait GCard: Sized {

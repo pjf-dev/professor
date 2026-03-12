@@ -7,7 +7,7 @@ use egui::{
     Align, Button, Color32, Frame, Id, ImageSource, Layout, Modal, Popup, Rect, RichText,
     ScrollArea, Stroke, UiKind, ViewportCommand,
 };
-use professor_core::SharedCard;
+use professor_core::types::SharedCard;
 use professor_engine::{
     Action, AttackChoice, ChoiceSpec, ObservedGameState, PokemonTarget, StepResult,
 };

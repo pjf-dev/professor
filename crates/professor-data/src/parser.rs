@@ -1,10 +1,4 @@
-use professor_core::{
-    Attack, Card, CardDB, CardData, CardID, CardTarget, Effect, EffectAction, EffectCondition,
-    EffectCost, EffectTarget, EffectTiming, Energy, EnergyCardTarget, EnergyType, PlayerTarget,
-    Pokemon, PokemonAttribute, PokemonCardTarget, PokemonEffectTarget, PokemonStage,
-    PokemonTargetSpec, SearchPlacement, SpecialEnergy, StatusFlags, Trainer, TrainerAttribute,
-    TrainerType,
-};
+use professor_core::types::*;
 use regex::Regex;
 use serde_json::{Map, Value};
 use std::cell::LazyCell;

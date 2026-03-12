@@ -9,7 +9,7 @@ use egui::{
     Response, RichText, ScrollArea, Sense, Shadow, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
     ViewportCommand, Widget, WidgetWithState,
 };
-use professor_core::Energy;
+use professor_core::types::Energy;
 use professor_engine::{Action, AttackChoice, GCard, GPokemon, ObservedGameState, PokemonTarget};
 use std::cell::{Cell, RefCell};
 use std::cmp::PartialEq;
