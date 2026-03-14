@@ -1,11 +1,8 @@
-use crate::types::{Attack, Effect};
+use crate::types::{Ability, Attack, Effect};
 use bitflags::bitflags;
 #[cfg(feature = "parser")]
 use {
-    crate::parser::serde::CardIDVisitor,
-    serde::{Deserialize, Deserializer},
-    serde::de::Error,
-    serde_json::{Map}
+    crate::parser::serde::*,
 };
 
 #[derive(Debug, Eq, PartialEq, Hash, Clone)]
@@ -24,24 +21,12 @@ impl CardID {
     }
 }
 
-#[cfg(feature = "parser")]
-impl<'de> Deserialize<'de> for CardID {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>
-    {
-        deserializer.deserialize_str(CardIDVisitor)
-    }
-}
-
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
-#[cfg_attr(feature = "parser", derive(serde::Deserialize))]
 pub struct Card {
     pub name: String,
     pub id: CardID,
     pub img_url: String,
-    #[cfg_attr(feature = "parser", serde(flatten))]
     pub data: CardData,
 }
 
@@ -49,7 +34,7 @@ pub struct Card {
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
 #[cfg_attr(feature = "parser", derive(serde::Deserialize), serde(tag = "supertype"))]
 pub enum CardData {
-    #[cfg_attr(feature = "parser", serde(alias = "Pokémon"))]
+    #[cfg_attr(feature = "parser", serde(rename = "Pokémon"))]
     Pokemon(Pokemon),
     Energy(Energy),
     Trainer(Trainer),
@@ -57,28 +42,11 @@ pub enum CardData {
 
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
-// #[cfg_attr(feature = "parser", derive(serde::Deserialize))]
+#[cfg_attr(feature = "parser", derive(serde::Deserialize), serde(tag = "subtype"))]
 pub enum Energy {
+    #[cfg_attr(feature = "parser", serde(deserialize_with = "deserialize_basic_energy"))]
     Basic(EnergyType),
     Special(SpecialEnergy),
-}
-impl<'de> Deserialize<'de> for Energy {
-
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>
-    {
-        let map = Map::deserialize(deserializer)?;
-        let subtypes = map.get("subtypes")
-            .ok_or(D::Error::missing_field("subtypes"))?.clone();
-        let subtypes: Vec<String> = serde_json::from_value(subtypes)?;
-        let subtype = subtypes.first().ok_or(D::Error::invalid_length(0, "array of at least length 1"))?;
-        match subtype.as_str() {
-            "Basic" => Ok(),
-            "Special" => Ok(),
-        }
-
-    }
 }
 
 #[derive(Debug, Eq, PartialEq, Hash)]
@@ -89,6 +57,7 @@ pub struct SpecialEnergy {
 
 #[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+#[cfg_attr(feature = "parser", derive(serde::Deserialize))]
 pub enum EnergyType {
     Grass,
     Fire,
@@ -105,14 +74,18 @@ pub enum EnergyType {
 
 #[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+#[cfg_attr(feature = "parser", derive(serde::Deserialize))]
 pub enum PokemonStage {
     Basic,
+    #[cfg_attr(feature = "parser", serde(rename = "Stage 1"))]
     Stage1,
+    #[cfg_attr(feature = "parser", serde(rename = "Stage 2"))]
     Stage2,
 }
 
 #[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+#[cfg_attr(feature = "parser", derive(serde::Deserialize))]
 pub enum PokemonAttribute {
     #[allow(non_camel_case_types)]
     ex, // Different from EX uppercase
@@ -133,13 +106,15 @@ pub struct Pokemon {
     pub stage: PokemonStage,
     pub attributes: Vec<PokemonAttribute>, // Optimize this later
     pub attacks: Vec<Attack>,
-    pub ability: Option<Vec<Effect>>,
+    pub abilities: Vec<Ability>, // Possibly empty list of abilities
 }
 
 #[derive(Debug, Eq, PartialEq, Hash, Clone, Copy)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+#[cfg_attr(feature = "parser", derive(serde::Deserialize))]
 pub enum TrainerType {
     Item,
+    #[cfg_attr(feature = "parser", serde(rename = "Pokémon Tool"))]
     Tool,
     Supporter,
     Stadium,
@@ -147,6 +122,7 @@ pub enum TrainerType {
 
 #[derive(Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+#[cfg_attr(feature = "parser", derive(serde::Deserialize))]
 pub enum TrainerAttribute {
     Future,
     Ancient,

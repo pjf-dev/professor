@@ -30,3 +30,6 @@ winit = "0.30"
 
 [build-dependencies]
 professor-data = { path = "../professor-data", features = ['bin'] }
+
+[features]
+core-parser = ["professor-data/core-parser"]

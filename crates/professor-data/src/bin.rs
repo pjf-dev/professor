@@ -1,6 +1,6 @@
 use clap::error::ErrorKind;
 use clap::{Args, Error};
-use professor_core::types::CardDB;
+use professor_core::types::{Card, CardDB};
 use std::fs;
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -123,15 +123,30 @@ fn parse_input(input: Vec<PathBuf>) -> clap::error::Result<CardDB> {
         .into_iter()
         .flatten()
         .collect::<Vec<serde_json::Value>>();
-    let cards = crate::parser::parse_all(&cards_raw);
-    if !cards.errors.is_empty() {
-        eprintln!(
-            "{} errors encountered while parsing card json:",
-            cards.errors.len()
-        );
-        for err in &cards.errors {
-            eprintln!("{err}");
+    #[cfg(not(feature = "core-parser"))]
+    {
+        let parse_data = crate::parser::parse_all(&cards_raw);
+        if !parse_data.errors.is_empty() {
+            eprintln!(
+                "{} errors encountered while parsing card json:",
+                parse_data.errors.len()
+            );
+            for err in &parse_data.errors {
+                eprintln!("{err}");
+            }
         }
+        let cards = parse_data.cards;
+        Ok(cards)
     }
-    Ok(cards.cards)
+    #[cfg(feature = "core-parser")]
+    {
+        let mut cards = Vec::new();
+        for raw_card in cards_raw {
+            match serde::Deserialize::deserialize(raw_card) {
+                Ok(card) => cards.push(card),
+                Err(err) => eprintln!("{err}"),
+            }
+        }
+        Ok(CardDB::new(cards))
+    }
 }

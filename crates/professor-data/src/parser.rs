@@ -185,7 +185,7 @@ fn parse_pokemon(card: &Map<String, Value>) -> CardParseResult<Pokemon> {
         stage,
         attributes,
         attacks,
-        ability: None, // TODO: Parse ability
+        abilities: Vec::new(), // TODO: Parse ability
     })
 }
 
@@ -218,7 +218,7 @@ fn parse_attacks(raw_attacks: &Vec<Value>) -> CardParseResult<Vec<Attack>> {
         } else {
             // Complex attack | TODO
             let damage_str = get_str(raw_attack, "damage")?;
-            let base_damage: u16 = if let Some(plus_idx) = damage_str.find("+") {
+            let base_damage: u16 = if let Some(plus_idx) = damage_str.find(&['+', '-']) {
                 damage_str[..plus_idx]
                     .parse()
                     .map_err(|_| CardParseError::InvalidCardData("damage", "u16"))?

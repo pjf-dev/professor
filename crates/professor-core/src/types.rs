@@ -7,6 +7,7 @@ mod effects;
 pub use card::*;
 pub use effects::*;
 
+
 #[cfg(not(feature = "multi-thread"))]
 pub type SharedCard = std::rc::Rc<Card>;
 #[cfg(feature = "multi-thread")]

@@ -115,3 +115,17 @@ pub struct Attack {
     pub base_damage: u16, // Can be 0
     pub effects: Vec<Effect>,
 }
+
+#[derive(Debug, Eq, PartialEq, Hash, Clone)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+#[cfg_attr(feature = "parser", derive(serde::Deserialize))]
+pub enum AbilityType {
+    Ability,
+}
+
+#[derive(Debug, Eq, PartialEq, Hash, Clone)]
+#[cfg_attr(feature = "bitcode", derive(bitcode::Encode, bitcode::Decode))]
+pub struct Ability {
+    pub ability_type: AbilityType,
+    pub effects: Vec<Effect>,
+}
