@@ -1,5 +1,5 @@
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
-use professor_data::bin::*;
+use professor_data::{build, test, BuildArgs, TestArgs};
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]

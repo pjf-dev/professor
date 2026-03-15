@@ -1,4 +1,4 @@
-use professor_data::bin::BuildArgs;
+use professor_data::BuildArgs;
 use std::env;
 use std::path::PathBuf;
 
@@ -26,5 +26,5 @@ fn main() -> Result<(), impl std::error::Error> {
         test: true,
     };
 
-    professor_data::bin::build(build_args)
+    professor_data::build(build_args)
 }

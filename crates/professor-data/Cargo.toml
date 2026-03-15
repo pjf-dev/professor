@@ -3,23 +3,12 @@ name = "professor-data"
 version = "0.1.0"
 edition = "2024"
 
-[[bin]]
-name = "professor-data-cli"
-path = "src/main.rs"
-required-features = ["bin"]
-
 [dependencies]
-professor-core = { path = "../professor-core", features = ["bitcode", "db-compare"] }
-thiserror = { workspace = true }
-serde = { workspace = true, optional = true }
+professor-core = { path = "../professor-core", features = ["bitcode", "db-compare", "parser"] }
+serde = { workspace = true }
 serde_json = { workspace = true }
-clap = { version = "4.5.47", features = ["derive"], optional = true }
+clap = { version = "4.5.47", features = ["derive"] }
 wild = "2.2.1"
-bitcode = { workspace = true, optional = true }
-regex = "1.12.2"
+bitcode = { workspace = true }
 
 [features]
-bin = ["dep:clap", "professor-core/bitcode", "dep:bitcode"]
-# Toggle using professor-core parser over builtin parser
-# Note: Builtin parser will eventually be replaced by professor-core's parser
-core-parser = ["professor-core/parser", "dep:serde"]

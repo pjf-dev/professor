@@ -82,10 +82,9 @@ impl<'de> Deserialize<'de> for Card {
                                 return Err(A::Error::duplicate_field("subtypes"));
                             }
                             let mut subtypes = map.next_value::<Vec<String>>()?;
-                            if subtypes.len() > 0 {
+                            if !subtypes.is_empty() {
                                 // subtype = Some(subtypes.swap_remove(0));
-                                // temp for 100% compatability with old parser
-                                subtype = Some(subtypes.remove(0));
+                                subtype = Some(subtypes.remove(0)); // For old parser compatability
                                 rest.insert("attributes".into(), subtypes.into());
                             } else {
                                 return Err(A::Error::invalid_length(0, &"subtypes length > 0"));
