@@ -83,7 +83,9 @@ impl<'de> Deserialize<'de> for Card {
                             }
                             let mut subtypes = map.next_value::<Vec<String>>()?;
                             if subtypes.len() > 0 {
-                                subtype = Some(subtypes.swap_remove(0));
+                                // subtype = Some(subtypes.swap_remove(0));
+                                // temp for 100% compatability with old parser
+                                subtype = Some(subtypes.remove(0));
                                 rest.insert("attributes".into(), subtypes.into());
                             } else {
                                 return Err(A::Error::invalid_length(0, &"subtypes length > 0"));
@@ -367,8 +369,9 @@ impl<'de> Deserialize<'de> for Attack {
                             base_damage = Some(damage);
                         },
                         "text" => {
-                            let _text = map.next_value::<String>()?;
-                            effects = Some(Vec::new()); // Todo: Parse attack text
+                            let text = map.next_value::<String>()?;
+                            // Todo: Full attack parsing
+                            effects = Some(super::old::parse_effects(text.as_str()));
                         },
                         _ => {
                             // Ignore unknown fields
@@ -425,7 +428,8 @@ impl<'de> Deserialize<'de> for Ability {
                                 return Err(A::Error::duplicate_field("text"));
                             }
                             let _text = map.next_value::<String>()?;
-                            effects = Some(Vec::new()); // Todo: Parse ability text
+                            // Todo: Parse ability text
+                            effects = Some(Vec::new());
                         },
                         _ => {
                             // Ignore unknown fields
@@ -483,8 +487,12 @@ impl<'de> Deserialize<'de> for Trainer {
                             if effects.is_some() {
                                 return Err(A::Error::duplicate_field("rules"));
                             }
-                            let _rules = map.next_value::<Vec<String>>()?;
-                            effects = Some(Vec::new()); // Todo: Parse trainer rules
+                            let rules = map.next_value::<Vec<String>>()?;
+                            // Todo: Full trainer text parsing
+                            // Only parse first rule to be consistent with old parser
+                            let rule = rules.first()
+                                .ok_or(A::Error::invalid_length(0, &"rules length > 0"))?;
+                            effects = Some(super::old::parse_effects(rule));
                         },
                         _ => {
                             // Ignore unknown fields

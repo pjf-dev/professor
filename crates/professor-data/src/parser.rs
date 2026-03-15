@@ -134,7 +134,7 @@ fn parse_pokemon(card: &Map<String, Value>) -> CardParseResult<Pokemon> {
         .transpose()?
         .map(|s| s.to_string());
     let weakness = card
-        .get("weakness")
+        .get("weaknesses")
         .and_then(|v| v.as_array())
         .and_then(|arr| arr.first())
         .and_then(|v| v.as_object())
@@ -146,7 +146,7 @@ fn parse_pokemon(card: &Map<String, Value>) -> CardParseResult<Pokemon> {
         })
         .transpose()?;
     let resistance = card
-        .get("resistance")
+        .get("resistances")
         .and_then(|v| v.as_array())
         .and_then(|arr| arr.first())
         .and_then(|v| v.as_object())

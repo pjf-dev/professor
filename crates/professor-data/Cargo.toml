@@ -9,7 +9,7 @@ path = "src/main.rs"
 required-features = ["bin"]
 
 [dependencies]
-professor-core = { path = "../professor-core", features = ["bitcode"] }
+professor-core = { path = "../professor-core", features = ["bitcode", "db-compare"] }
 thiserror = { workspace = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true }

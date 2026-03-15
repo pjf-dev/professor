@@ -19,10 +19,8 @@ pub struct BuildArgs {
 
 #[derive(Args, Debug)]
 pub struct TestArgs {
-    #[arg(short = 'r', long)]
-    pub raw: Vec<PathBuf>,
-    #[arg(default_value = "cards.bin", short = 'c', long)]
-    pub compiled: PathBuf,
+    pub a: PathBuf,
+    pub b: PathBuf,
 }
 
 pub fn build(args: BuildArgs) -> clap::error::Result<()> {
@@ -74,21 +72,22 @@ pub fn build(args: BuildArgs) -> clap::error::Result<()> {
 
 pub fn test(args: TestArgs) -> clap::error::Result<()> {
     // Load compiled output
-    let bytes_compiled = fs::read(&args.compiled)?;
-    let cards_compiled: CardDB =
-        bitcode::decode(&bytes_compiled).map_err(|_| Error::new(ErrorKind::ValueValidation))?;
-    // Parse input
-    let cards_parsed = parse_input(args.raw)?;
-    // let bytes_parsed = bitcode::encode(&cards_parsed);
+    let a_bytes = fs::read(&args.a)?;
+    let b_bytes = fs::read(&args.b)?;
+    let a_cards: CardDB = bitcode::decode(&a_bytes)
+        .map_err(|_| Error::new(ErrorKind::ValueValidation))?;
+    let b_cards: CardDB = bitcode::decode(&b_bytes)
+        .map_err(|_| Error::new(ErrorKind::ValueValidation))?;
 
     // Compare equality
-    if cards_parsed != cards_compiled {
-        eprintln!("Card comparison failed: cards_parsed != cards_compiled");
-        return Err(Error::new(ErrorKind::ValueValidation));
-    }
+    a_cards.compare(&b_cards)
+        .map_err(|err| {
+            eprintln!("Card comparison failed: \n\t{}", err);
+            Error::new(ErrorKind::ValueValidation)
+        })?;
 
     println!(
-        "Test passed! Asserted that raw and compiled card sets are equal in memory and on disk."
+        "Test passed! Asserted that both card database files load correctly and contain the same cards."
     );
 
     Ok(())

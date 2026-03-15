@@ -10,9 +10,12 @@ bitcode = { workspace = true, optional = true }
 # Optional Parsing dependencies
 serde = {workspace = true, optional = true, features = ["derive"]}
 serde_json = { workspace = true, optional = true }
+# Temporary dependency for ported effect parsing fn from professor-data
+regex = { version = "1.12.2", optional = true }
 
 [features]
 default = []
 bitcode = ["dep:bitcode"]
-parser = ["dep:serde", "dep:serde_json"]
+parser = ["dep:serde", "dep:serde_json", "dep:regex"]
+db-compare = []
 multi-thread = []
