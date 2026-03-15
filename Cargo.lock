@@ -2068,7 +2068,6 @@ dependencies = [
  "bitcode",
  "clap",
  "professor-core",
- "serde",
  "serde_json",
  "wild",
 ]

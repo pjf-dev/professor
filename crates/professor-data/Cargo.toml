@@ -5,7 +5,6 @@ edition = "2024"
 
 [dependencies]
 professor-core = { path = "../professor-core", features = ["bitcode", "db-compare", "parser"] }
-serde = { workspace = true }
 serde_json = { workspace = true }
 clap = { version = "4.5.47", features = ["derive"] }
 wild = "2.2.1"

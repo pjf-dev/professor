@@ -1,7 +1,6 @@
 use clap::error::ErrorKind;
 use clap::{Args, Error};
-use professor_core::types::{CardDB};
-use serde_json::Value;
+use professor_core::types::{Card, CardDB};
 use std::fs;
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, Write};
@@ -25,7 +24,15 @@ pub struct TestArgs {
 }
 
 pub fn build(args: BuildArgs) -> clap::error::Result<()> {
-    let cards = parse_input(args.input)?;
+    let cards: Vec<Card> = args.input.into_iter()
+        .map(|p| {
+            File::open(p)
+                .map_err(Error::from).and_then(|f| {
+                serde_json::from_reader::<_, Vec<Card>>(BufReader::new(f))
+                    .map_err(|e| Error::raw(ErrorKind::ValueValidation, e))
+            })
+        }).collect::<Result<Vec<_>, _>>()?.into_iter().flatten().collect();
+    let cards = CardDB::new(cards);
     // Safe because we just initialized cards as Some
     let bytes = bitcode::encode(&cards);
     // Drops cards early if we're not testing
@@ -92,31 +99,4 @@ pub fn test(args: TestArgs) -> clap::error::Result<()> {
     );
 
     Ok(())
-}
-
-fn parse_input(input: Vec<PathBuf>) -> clap::error::Result<CardDB> {
-    // Read JSON and parse cards
-    // First opens files and short-circuits if any error
-    // Next maps each file into Vec<Value> using serde_json
-    // Next maps each Vec<Value> into Vec<Card> using serde::Deserialize
-    // Finally, flattens the Iter<Vec<Card>> into a Vec<Card>
-    let files = input.into_iter()
-        .map(File::open)
-        .collect::<Result<Vec<_>, _>>()?;
-    let json = files.into_iter()
-        .map(|f| serde_json::from_reader::<_, Vec<Value>>(BufReader::new(f)).map_err(|e| Error::raw(ErrorKind::ValueValidation, e)))
-        .collect::<Result<Vec<_>, _>>()?;
-    let cards = json.into_iter()
-        .flat_map(|v| {
-            v.into_iter()
-                .map(serde::Deserialize::deserialize)
-                .fold(Vec::new(), |mut acc, r| {
-                    match r {
-                        Ok(c) => acc.push(c),
-                        Err(e) => eprintln!("{e}"),
-                    }
-                    acc
-                })
-        }).collect();
-    Ok(CardDB::new(cards))
 }
